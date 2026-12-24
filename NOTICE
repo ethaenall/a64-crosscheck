@@ -11,6 +11,10 @@ Lean state conversion derive from arm64-model/oracle in that contribution.
 This distribution changes the capture protocol, adds arithmetic flags and
 conditional control flow, implements a separate Python reference and reads
 model results through a common batch protocol. Sources carry SPDX headers.
+The proof sources adapt the load, frame and execution arguments from
+arm64-model/test/A64Test/Functions.lean and Calls.lean in the same PR.
+They extend the semantics to conditional execution, add a second proof
+for the Open Rattle memory model and derive the original theorem.
 The earlier single-instruction oracle credits roscopeco and collaborators.
 Neither project's A64 model, compiler nor original single-instruction
 native runner is included.

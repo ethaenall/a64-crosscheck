@@ -52,7 +52,17 @@ python3 -m a64check run --profile calls --seed 23 --functions 512 --inputs 256 \
   --model "$OPEN" --model "$FOUNDATION"
 ```
 
-The original theorem in [Calls.lean](https://github.com/rattle-foundation/rattle/blob/df97df8cbe59ac4da461d405873b26126ad74f35/arm64-model/test/A64Test/Calls.lean) applies to that smaller generator. Mixed programs have bounded differential tests. These results establish neither general ARM64 correctness nor correctness of either compiler. They do not cover arbitrary loads, faults, tagged addresses, intermediate memory states or runtime performance. The models share ancestry, so agreement between them alone is weak evidence.
+The original theorem in [Calls.lean](https://github.com/rattle-foundation/rattle/blob/df97df8cbe59ac4da461d405873b26126ad74f35/arm64-model/test/A64Test/Calls.lean) applies to that smaller generator. The [mixed-function proof](proofs/README.md) extends the guarantee to all 15 templates, including both paths through every conditional branch and exact dynamic step counts. These results establish neither general ARM64 correctness nor correctness of either compiler. They do not cover arbitrary loads, faults, tagged addresses, intermediate memory states or runtime performance. The models share ancestry, so agreement between them alone is weak evidence.
+
+## Check the Lean proofs
+
+From the source tree, with the two model paths set as above, run
+
+```sh
+python3 proofs/verify.py --open "$OPEN" --foundation "$FOUNDATION" --fresh --controls
+```
+
+The [proof guide](proofs/README.md) gives the exact theorem, the address assumptions and an overflow example where the sign bit alone picks the wrong branch.
 
 ## Development checks
 
