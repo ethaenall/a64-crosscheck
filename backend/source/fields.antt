@@ -1,0 +1,141 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from native.Bits use bit_and-two-pow-sub-one, mul-two-pow-bit_or, bit_or_assoc, bit_or_comm
+from std.Logic use inl, inr
+from std.Path use ◌≡◌
+from Prim.Native.Nat use ℕ, bit_and, min, ◌^◌, ◌/◌, bit_or, ◌<◌, ◌%◌, ◌*◌, ◌+◌
+from RattleIntegers.Integer use ℤ, pos, modulo
+from RattleLanguage.Syntax use i64
+from RattleLanguage.Operators use bitwise
+from std.Bool use Bool, cond, true, false
+from native.Bits use bit_and-le_right, two-pow-lt-two-pow, two-pow-pos
+use Rattle.encoder.crate.needs as needs
+
+-- The Rm field occupies bits 20..16. An opcode can also specify some low bits.
+insert_rm : (hi low m : ℕ) → low < 65536 → m < 32 →
+    bit_or (hi * 2097152 + low) (m * 65536) ≡ hi * 2097152 + low + m * 65536
+insert_rm hi low m h k = grind_qf (
+    mul-two-pow-bit_or 21 hi low omega,
+    bit_or_assoc (hi * 2097152) low (m * 65536),
+    bit_or_comm low (m * 65536),
+    mul-two-pow-bit_or 16 m low h,
+    mul-two-pow-bit_or 21 hi (m * 65536 + low) omega)
+
+-- Rn and Rd occupy the bottom 10 bits. The two opcode pieces are disjoint.
+insert_regs : (hi op m pair : ℕ) → op < 64 → m < 32 → pair < 1024 →
+    bit_or (hi * 2097152 + op * 1024) (m * 65536 + pair)
+        ≡ hi * 2097152 + op * 1024 + m * 65536 + pair
+insert_regs hi op m pair a b c = grind_qf (
+    mul-two-pow-bit_or 16 m pair omega,
+    bit_or_assoc (hi * 2097152 + op * 1024) (m * 65536) pair,
+    insert_rm hi (op * 1024) m omega b,
+    mul-two-pow-bit_or 10 (hi * 2048 + op + m * 64) pair c)
+
+-- A trap immediate leaves the bottom five opcode bits untouched.
+insert_trap : (hi low n : ℕ) → low < 32 → n < 65536 →
+    bit_or (hi * 2097152 + low) (n * 32) ≡ hi * 2097152 + low + n * 32
+insert_trap hi low n h k = grind_qf (
+    mul-two-pow-bit_or 21 hi low omega,
+    bit_or_assoc (hi * 2097152) low (n * 32),
+    bit_or_comm low (n * 32),
+    mul-two-pow-bit_or 5 n low h,
+    mul-two-pow-bit_or 21 hi (n * 32 + low) omega)
+
+pub rd_rn-returns {𝓁} : needs.rd_rn-returns-goal {𝓁}
+rd_rn-returns known = grind_qf (
+    bit_and-two-pow-sub-one 5 known.args.rd,
+    bit_and-two-pow-sub-one 5 known.args.rn,
+    mul-two-pow-bit_or 5 (known.args.rn % 32) (known.args.rd % 32) omega)
+
+pub rd_rn_rm-returns {𝓁} : needs.rd_rn_rm-returns-goal {𝓁}
+rd_rn_rm-returns known = grind_qf (
+    bit_and-two-pow-sub-one 5 known.args.rd,
+    bit_and-two-pow-sub-one 5 known.args.rn,
+    bit_and-two-pow-sub-one 5 known.args.rm,
+    mul-two-pow-bit_or 16 (known.args.rm % 32) ((known.args.rn % 32) * 32) omega,
+    mul-two-pow-bit_or 5 ((known.args.rm % 32) * 2048 + known.args.rn % 32) (known.args.rd % 32) omega)
+
+pub rd_rn_imm12-returns {𝓁} : needs.rd_rn_imm12-returns-goal {𝓁}
+rd_rn_imm12-returns known = grind_qf (
+    bit_and-two-pow-sub-one 5 known.args.rd,
+    bit_and-two-pow-sub-one 5 known.args.rn,
+    bit_and-two-pow-sub-one 12 known.args.imm,
+    mul-two-pow-bit_or 10 (known.args.imm % 4096) ((known.args.rn % 32) * 32) omega,
+    mul-two-pow-bit_or 5 ((known.args.imm % 4096) * 32 + known.args.rn % 32) (known.args.rd % 32) omega)
+
+masked : (v : ℤ) (m : ℕ) → m < 2 ^ 32 →
+    bitwise bit_and i64 v (pos m) ≡ pos (bit_and (modulo v (2 ^ 64)) m)
+masked v m small = grind_qf (bit_and-le_right (modulo v (2 ^ 64)) m)
+
+pub mask_signed-overflow_shl-mask {𝓁} : needs.mask_signed-overflow_shl-mask-goal {𝓁}
+mask_signed-overflow_shl-mask known = grind_qf
+
+pub mask_signed-overflow_sub-mask {𝓁} : needs.mask_signed-overflow_sub-mask-goal {𝓁}
+mask_signed-overflow_sub-mask known = grind_qf (two-pow-pos known.args.bits,
+    two-pow-lt-two-pow known.args.bits 32 known.if-bits-ge32.is)
+
+pub mask_signed-cast-result {𝓁} : needs.mask_signed-cast-result-goal {𝓁}
+mask_signed-cast-result known = grind_qf
+
+pub mask_signed-cast-result-2 {𝓁} : needs.mask_signed-cast-result-2-goal {𝓁}
+mask_signed-cast-result-2 known = grind_qf (
+    masked known.args.v known.if-bits-ge32.mask known.ranges-if-bits-ge32.mask,
+    bit_and-le_right (modulo known.args.v (2 ^ 64)) known.if-bits-ge32.mask)
+
+pub mask_signed-returns {𝓁} : needs.mask_signed-returns-goal {𝓁}
+mask_signed-returns known =
+    let eqn = masked known.args.v known.if-bits-ge32.mask known.ranges-if-bits-ge32.mask in
+    let low = bit_and-two-pow-sub-one (min known.args.bits 32) (modulo known.args.v (2 ^ 64)) in
+    elim known.if-bits-ge32.branch [
+      | inl way ↦ grind_qf
+      | inr way ↦ grind_qf (two-pow-lt-two-pow known.args.bits 32 way.if-bits-ge32.is)
+    ]
+
+pub main-returns {𝓁} : needs.main-returns-goal {𝓁}
+main-returns known = elim known.if-b_rel-eq402653183.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ]
+
+insert_code : (hi low n : ℕ) → low < 4096 → n < 16 →
+    bit_or (hi * 65536 + low) (n * 4096) ≡ hi * 65536 + low + n * 4096
+insert_code hi low n h k = grind_qf (
+    mul-two-pow-bit_or 16 hi low omega,
+    bit_or_assoc (hi * 65536) low (n * 4096),
+    bit_or_comm low (n * 4096),
+    mul-two-pow-bit_or 12 n low h,
+    mul-two-pow-bit_or 16 hi (n * 4096 + low) omega)
+
+insert_float : (hi low : ℕ) (d : Bool) → low < 4194304 →
+    bit_or (hi * 8388608 + low) (cond d 2 0 * 2097152) ≡ hi * 8388608 + low + cond d 2 0 * 2097152
+insert_float hi low true h = grind_qf (
+    mul-two-pow-bit_or 23 hi low omega,
+    bit_or_assoc (hi * 8388608) low 4194304,
+    bit_or_comm low 4194304,
+    mul-two-pow-bit_or 22 1 low h,
+    mul-two-pow-bit_or 23 hi (4194304 + low) omega)
+insert_float hi low false h = grind_qf (mul-two-pow-bit_or 0 (hi * 8388608 + low) 0 omega)
+
+pub ftype-returns {𝓁} : needs.ftype-returns-goal {𝓁}
+ftype-returns known = elim known.if-is_double.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ]
+
+-- Strict subtraction is equivalent on this path, including at k % 64 = 63.
+pub lsl_imm-overflow_sub-result {𝓁} : needs.lsl_imm-overflow_sub-result-goal {𝓁}
+lsl_imm-overflow_sub-result known = grind_qf (bit_and-two-pow-sub-one 6 known.args.k)
+
+pub lsl_imm-overflow_sub-result-else-s-eq0 {𝓁} : needs.lsl_imm-overflow_sub-result-else-s-eq0-goal {𝓁}
+lsl_imm-overflow_sub-result-else-s-eq0 known = grind_qf (bit_and-two-pow-sub-one 6 known.args.k)
+
+pub lsl_imm-returns {𝓁} : needs.lsl_imm-returns-goal {𝓁}
+lsl_imm-returns known =
+    let eqn = bit_and-two-pow-sub-one 6 known.args.k in
+    elim known.if-s-eq0.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ]
+
+pub impl-Width-from_bytes-returns {𝓁} : needs.impl-Width-from_bytes-returns-goal {𝓁}
+impl-Width-from_bytes-returns known =
+    elim known.if-n-le1.branch [
+      | inl tiny ↦ grind_qf
+      | inr larger ↦ elim larger.if-n-le2.branch [
+          | inl small ↦ grind_qf
+          | inr bigger ↦ elim bigger.if-n-le4.branch [ inl medium ↦ grind_qf | inr large ↦ grind_qf ]
+        ]
+    ]

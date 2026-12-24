@@ -1,0 +1,14 @@
+--- a/rattle/compiler/backend/arm64/src/lib.rt
++++ b/rattle/compiler/backend/arm64/src/lib.rt
+@@ -898,3 +898,3 @@
+                                 .wrapping_add((fix.word_idx as u64).wrapping_mul(4));
+-                            let delta = target_off.wrapping_sub(pc) as i64;
++                            let delta = target_off.wrapping_sub(pc).cast_signed();
+                             if delta < -0x0800_0000 || delta >= 0x0800_0000 || (delta & 3) != 0 {
+--- a/rattle/compiler/backend/arm64/src/incremental.rt
++++ b/rattle/compiler/backend/arm64/src/incremental.rt
+@@ -2133,3 +2133,3 @@
+                                     let pc = layout.text_start.wrapping_add(patch_off as u64);
+-                                    let delta = target_off.wrapping_sub(pc) as i64;
++                                    let delta = target_off.wrapping_sub(pc).cast_signed();
+                                     if delta < -0x0800_0000

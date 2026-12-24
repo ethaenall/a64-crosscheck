@@ -1,0 +1,43 @@
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.008s
+
+OK
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.005s
+
+OK
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 0.125s
+
+OK
+PASS Mac port f7f6996d2b0b69cbd5a3ba40d6983a1372cc2473, stages 2/3/4 and compiler f37aa4ca5cbbe1b4918040d9661f30ea46505b922fc39527159fa13777c46789
+AnTT facade b9f5e5d5d7ae8b91317ce5f3d9ed4e54745245d8304ca75780d7357e95142a7c
+PASS both isolated patches, 119 encoders + 5 fixed words
+PASS Apple assembler, 8,203 unique vectors including 414 negative inputs
+REPRODUCED strict MIR LossyCast for stp_pre(29, 30, 31, -2), corrected copy passes
+REPRODUCED strict MIR LossyCast in 12 signed encoders
+PASS strict MIR cast boundary at 2^32 in normalized copy
+PASS strict MIR original source, 7789 assembler comparisons
+PASS strict MIR one-line-repair source, 8203 assembler comparisons
+PASS strict MIR normalized-repair source, 8203 assembler comparisons
+PASS strict MIR comparison rejected a changed last word
+PASS strict MIR load_imm: 2048 sequences, all 16 occupancy patterns and 32 destination codes, rejected changed last word
+PASS strict MIR lib guard fixture: reproduced original LossyCast, 102 nonnegative checks, 202 with cast_signed, rejected changed final word
+PASS strict MIR incremental guard fixture: reproduced original LossyCast, 102 nonnegative checks, 202 with cast_signed, rejected changed final word
+PASS Apple Silicon MOVN X9, all 262,144 immediate/lane pairs
+PASS open built model tests, linked example and backend proofs
+PASS foundation built model tests, linked example and backend proofs
+PASS foundation 18 modules, 567 theorem audits, ['Classical.choice', 'Quot.sound', 'propext']
+PASS open 18 modules, 567 theorem audits, ['Classical.choice', 'Quot.sound', 'propext']
+PASS AnTT checked 42 logic libraries, 130 functions and methods, 5 fixed words, verdict and native exit 42
+PASS AnTT rejected the changed ADD opcode and old signed cast at -1
+Encoder theorem 372bf791996e369a0c50e7b1a2f5d1b1e5b58d716edd5ce730b635833e4252b5
+PASS original bootstrap rebuilt the signed 24 + 26 word fixture aa47856b95e55bc7619882cb9c6a9ab927ada54bfed9414e1a75ba1f33780479
+PASS base inputs (19, 61), proved result 42, observed exit 42, aa47856b95e55bc7619882cb9c6a9ab927ada54bfed9414e1a75ba1f33780479
+PASS open replay including imports from an empty kernel
+PASS foundation replay including imports from an empty kernel
+PASS Lean rejected 6 changed opcodes at the expected field proofs
+PASS backend checks complete (encoder milestone only)

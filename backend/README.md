@@ -1,0 +1,62 @@
+# From Rattle encoders to ARM64 instructions
+
+This is the first part of a backend correctness proof. It covers the instruction words in the Mac port's `arm64.rt`, then follows a smaller set through decoding, execution and linking. The distinction matters. A correct encoding for `BL` still calls the wrong function if the linker computes the wrong displacement.
+
+The [local results](../results/backend.md) separate source proofs, model proofs, native execution and integration tests. The suite keeps the compiler and both model checkouts untouched.
+
+## A failure worth fixing first
+
+The prologue instruction `stp x29, x30, [sp, #-16]!` saves the frame pointer and link register. Rattle uses a displacement in units of eight bytes. Its [minimal reproducer](oracle/repro.rt) asks for `stp_pre(29, 30, 31, -2)` and expects `0xa9bf7bfd`.
+
+The original `mask_signed` casts `-2` to `u32` before applying the mask. Strict MIR raises `LossyCast`. The ordinary unproved build permits truncation. The observed failure concerns checked execution and proof obligations. This test found no wrong native prologue.
+
+The [candidate patch](source/mask-signed.patch) masks the wide signed value first, then converts a number known to fit in `u32`. A literal maximum and a bounded shift and subtraction let the standalone Rattle checker prove the entire helper without core wrappers. We test the smaller cast-order edit too. The checked-in patch is the variant used for the source proof and self-host test.
+
+A second instance occurs before branch encoding. The normal and incremental linkers both read a wrapping unsigned subtraction as a signed displacement. On the distance example's backward guard this can fault before the range check in strict MIR. The [second patch](source/link-cast.patch) uses `.cast_signed()` to reinterpret the bits. [The linker fixtures](linkcheck.py) exercise the two expressions in isolation. The Lean theorem specifies that reinterpretation mathematically. It assumes the lookup and word installation succeed.
+
+## What is proved
+
+| Layer | Result and boundary |
+| --- | --- |
+| Rattle MIR | [AnTT contracts](source/README.md) specify all 119 instruction functions and 11 helpers as arithmetic over their declared arguments. Five wrappers check fixed words. The standalone copy keeps 128 bodies unchanged. It repairs `mask_signed` and uses checked subtraction in `lsl_imm`. [Shift](Backend/Shift.lean) shows the original wrapping operations equal those bounded differences. [Signed](Backend/Signed.lean) proves the low-bit formula and that the narrowed value fits for every input and width. |
+| Instruction words | [The translator](encoder.py) reads the pinned expression subset. [The layouts](layouts.py) specify fields independently, most significant first. Lean checks every bit of all 124 outputs for arbitrary operands, including masked fields. Width and condition codes, XZR and the intended signed mask have a reviewed interpretation. Invalid field values can still encode reserved instructions. |
+| Decoding | [RoundTrip](Backend/RoundTrip.lean) proves 27 field-level results. [Bridge](Backend/Bridge.lean) connects 36 encoder forms and aliases to the shared decoder. Only 64-bit single loads and stores, valid pair registers, 64-bit extensions and zero-shift MOV aliases are covered in the corresponding families. |
+| Programs | [Arithmetic](Backend/Arithmetic.lean) proves that any finite loaded sequence of 21 integer operations runs like a register-and-flags evaluator, preserves code and memory, and advances PC by four bytes per instruction. The evaluator shares register primitives with the models. |
+| Constants | [Constant](Backend/Constant.lean) models `CodeBuf.load_imm` with one to four instructions. MOVZ and MOVK use the original models. [MoveNot](Backend/MoveNot.lean) proves both decoders reject 64-bit MOVN, adds an explicit local execution rule and proves all old successful runs are preserved. With this extension, loading any 64-bit value into X0–X30 is correct, including all ones. |
+| Control flow | [Branches](Backend/Branches.lean) proves signed scaled targets, link and flag behavior. [Labels](Backend/Labels.lean) proves the effect of six kinds of branch patches after lookup. The proof requires distinct patch sites, a selected in-bounds site, indices below 2⁶³, valid conditions, a fitting displacement and a loaded, aligned, nonwrapping image. Other words are preserved. It does not promise that a target points to mapped code. |
+| Linking | [Direct](Backend/Direct.lean) proves the B/BL signed displacement guard, scaling, relocated target and return address. [Offset](Backend/Offset.lean) proves the two-word unsigned offset and three-word X27-relative address sequences. The guard tests the wrapped 64-bit sum against 2³². Address loads require a destination distinct from X27 and XZR. Both arguments assume successful symbol resolution and that the correct words were installed. |
+| Linked example | [Linked](Backend/Linked.lean) reconstructs 24 caller words and 26 callee words through the encoder definitions. For the state reached at this call, the compiled distance function returns the correct value for all 2¹²⁸ input pairs. The [earlier proof](../compiler/README.md) supplies the execution argument. The instruction choices are transcribed from this program. |
+
+The source contracts and the Lean models are separate proofs. Neither proof verifies the translator. The source hashes, independent arithmetic formulas, assembler comparisons and negative controls make mismatches observable. The two models share decoder code and differ in how they represent memory.
+
+## Reproduce locally
+
+Use a trusted native Apple Silicon checkout of the Mac port at `f7f6996d2b0b69cbd5a3ba40d6983a1372cc2473` with the compiler, facade, stages 2–4 and call table already built. Use Lean 4.33.1, Xcode command line tools and the model snapshots in the [input table](../results/compiler.md). The scripts run trusted local compiler and Lean sources. They never install or fetch dependencies.
+
+From the suite root, run
+
+```sh
+python3 -B -m unittest discover -s backend/oracle
+python3 -B -m unittest discover -s backend/source
+python3 -B -m unittest discover -s backend
+python3 -B backend/check.py --compiler "$MAC_PORT" --open "$OPEN" --foundation "$FOUNDATION"
+```
+
+Each run builds in temporary directories. `check.py` verifies the pins, applies both patches to a copy, generates layout and assembler propositions, runs the AnTT and MIR checks, rebuilds the signed example and tests MOVN on the host. It builds both Lake projects, checks theorem dependencies, replays the imports from an empty Lean kernel and requires six deliberately damaged encodings to fail at the expected proof lines. To retain the standalone Rattle theorem and logs, follow [the source guide](source/README.md).
+
+For an additional integration test use Python 3.11 or newer and run
+
+```sh
+python3 -B backend/rebuild.py --compiler "$MAC_PORT"
+```
+
+This uses the existing compiler and AnTT facade to build the patched sources in a private directory, then builds them again with the result. It checks signatures, byte equality, changes from the seed, native regressions, live incremental edits, MIR cases, the example and the encoder theorem. The signed example must be identical across compilers. Each compiler has its own pinned theorem hashes because the checked modules record a kernel build ID. The port's own self-host builder and native regression tests use `--unproved`. Their success establishes reproducibility and compatibility. Formal results come from separate AnTT and Lean runs.
+
+## Toward the entire backend
+
+The port contains 16 ARM64 source files. Its build still sets `proves_on_build = False`. There is no compiler-wide correctness theorem here.
+
+1. Connect `buf.rt` directly to the Lean buffer model with a checked emission trace. Cover label lookup, failure paths, ADR, overlapping patches and serialized bytes.
+2. Prove instruction selection in `ops.rt` and `emit.rt` against MIR semantics. Start with integer expressions and branches, then include loads, calls, stack slots, spills and ABI preservation.
+3. Extend execution coverage to the remaining memory widths, bitfield operations, floating point, atomics and SIMD. State fault, alignment and concurrency assumptions explicitly.
+4. Compose fragment proofs with layout, symbol resolution and relocation. Check Mach-O, ELF and incremental output independently. Separate runtime and operating-system assumptions from compiler claims.

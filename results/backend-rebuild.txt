@@ -1,0 +1,50 @@
+PASS Mac port f7f6996d2b0b69cbd5a3ba40d6983a1372cc2473, stages 2/3/4 and compiler f37aa4ca5cbbe1b4918040d9661f30ea46505b922fc39527159fa13777c46789
+AnTT facade b9f5e5d5d7ae8b91317ce5f3d9ed4e54745245d8304ca75780d7357e95142a7c
+PASS both isolated patches, 119 encoders + 5 fixed words
+Integration only. The port self-host builder and native tests use --unproved.
+PASS stage3 signed Mac compiler a4ad6527672dd9a9f0e2c4afdbf2e51fa53c6fb21b98db6634c484414f93c4ed
+PASS stage4 signed Mac compiler a4ad6527672dd9a9f0e2c4afdbf2e51fa53c6fb21b98db6634c484414f93c4ed
+PASS two successive builds byte-identical, compiler and backend MIR differ from seed
+-g arm64-macos refused OK
+-g aarch64-linux refused OK
+note: this build checks no proof, so no theorem covers it
+smoke --baseline OK
+note: this build checks no proof, so no theorem covers it
+features --baseline OK
+note: this build checks no proof, so no theorem covers it
+registers --baseline OK
+note: this build checks no proof, so no theorem covers it
+remainder --baseline OK
+note: this build checks no proof, so no theorem covers it
+sockets --baseline OK
+note: this build checks no proof, so no theorem covers it
+thread_stack --baseline OK
+note: this build checks no proof, so no theorem covers it
+casts main.rt --baseline OK
+note: `app` gets the rules of Rust 2024; if it was written for an older edition, name that with `--edition app/2021`, or its locks may be released at another time
+note: this build checks no proof, so no theorem covers it
+casts rust.rs --baseline OK
+note: this build checks no proof, so no theorem covers it
+smoke -O3 OK
+note: this build checks no proof, so no theorem covers it
+features -O3 OK
+note: this build checks no proof, so no theorem covers it
+registers -O3 OK
+note: this build checks no proof, so no theorem covers it
+remainder -O3 OK
+note: this build checks no proof, so no theorem covers it
+sockets -O3 OK
+note: this build checks no proof, so no theorem covers it
+thread_stack -O3 OK
+note: this build checks no proof, so no theorem covers it
+casts main.rt -O3 OK
+note: `app` gets the rules of Rust 2024; if it was written for an older edition, name that with `--edition app/2021`, or its locks may be released at another time
+note: this build checks no proof, so no theorem covers it
+casts rust.rs -O3 OK
+PASS unproved incremental builds, edit / swap / restore / unchanged, exits 42 1 42 42 42
+PASS rebuilt compiler strict MIR, all 8,203 candidate vectors
+PASS rebuilt compiler rebuilt the signed 24 + 26 word fixture aa47856b95e55bc7619882cb9c6a9ab927ada54bfed9414e1a75ba1f33780479
+PASS base inputs (19, 61), proved result 42, observed exit 42, aa47856b95e55bc7619882cb9c6a9ab927ada54bfed9414e1a75ba1f33780479
+Rebuilt compiler distance theorem ad58052b304eae9d80db58f920ddeec14a6d332f3304724881a2d713a2ecb646
+Rebuilt compiler encoder theorem c09c69cea2c0bf26d8bad90b03a0051465e20823510eacd03eba370896fc33be
+PASS rebuilt compiler AnTT encoder theorem, verdict and both controls

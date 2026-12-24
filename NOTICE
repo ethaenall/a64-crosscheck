@@ -27,6 +27,13 @@ The Mac port is external. Its credits include xymoxy, bthnmrgz, Daniel
 Morris, noler-projects and ABOY-lm. Ethan integrated the Foundation
 port and developed this verification work with Codex assistance.
 
+The backend proof adapts the encoding, constant selection, branch and
+fixup algorithms of arm64.rt, buf.rt, lib.rt and incremental.rt in the
+Foundation Mac port, revision f7f6996d2b0b69cbd5a3ba40d6983a1372cc2473.
+It adds AnTT contracts, Lean specifications, a MOVN execution extension,
+local test programs and two proposed changes to signed conversions.
+Ethan developed this verification work with Codex and agent assistance.
+
 Rattle
 Copyright 2026 Anthropic PBC
 This product includes software developed at Anthropic PBC.

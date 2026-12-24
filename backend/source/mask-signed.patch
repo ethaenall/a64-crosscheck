@@ -1,0 +1,13 @@
+--- a/rattle/compiler/backend/arm64/src/arm64.rt
++++ b/rattle/compiler/backend/arm64/src/arm64.rt
+@@ -146,7 +146,7 @@
+     let mask = if bits >= 32 {
+-        u32::MAX
++        0xFFFF_FFFF
+     } else {
+-        1u32.wrapping_shl(bits).wrapping_sub(1)
++        (1u32 << bits) - 1
+     };
+-    (v as u32) & mask
++    (v & (mask as i64)) as u32
+ }
