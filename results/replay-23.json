@@ -1,0 +1,20 @@
+{
+  "functions": 512,
+  "cases": 131072,
+  "steps_per_model": 3518487,
+  "max_depth": 32,
+  "corpus_sha256": "59124133a5bd1ae9a9f57dcb151afedb6c0483ba55fc86c0b6dc947ac2829a31",
+  "seed": 23,
+  "profile": "mixed",
+  "mode": "replay",
+  "models": [
+    {
+      "name": "open",
+      "source_sha256": "c55ab2a9002d5689848932042d113aefec01580e65023ebdc4b8f39cdc64ce6d"
+    },
+    {
+      "name": "foundation",
+      "source_sha256": "c955163ce8f4a5a86f8a3d002742aa1a4b6465f1a2518a44255e686cdf41a4f4"
+    }
+  ]
+}

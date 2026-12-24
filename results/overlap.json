@@ -1,0 +1,8 @@
+{
+  "cases": 163840,
+  "distinct_images": 738,
+  "distinct_cases": 163360,
+  "repeats": 480,
+  "shared_with_baseline": 10,
+  "outside_baseline": 163350
+}

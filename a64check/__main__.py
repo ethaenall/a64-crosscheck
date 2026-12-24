@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare linked ARM64 integer functions against a reference and local Lean models."""
+from __future__ import annotations
+
+import argparse
+import json
+import platform
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from . import corpus, models
+
+SAMPLE = Path(__file__).with_name("sample.json")
+
+
+def parse(argv):
+    parser = argparse.ArgumentParser(prog="a64check", description=__doc__)
+    actions = parser.add_subparsers(dest="command", required=True)
+    native = actions.add_parser("run", help="assemble and observe functions on this ARM64 host")
+    native.add_argument("--profile", choices=("mixed", "calls"), default="mixed",
+                        help="mixed branches and calls, or Foundation PR 293's original workload")
+    native.add_argument("--foundation-oracle", type=Path, metavar="EXE",
+                        help="also check the live calls profile with a trusted a64-functions binary")
+    native.add_argument("--seed", type=int, default=23)
+    native.add_argument("--functions", type=int, default=64, help="1 to 512 (default 64)")
+    native.add_argument("--inputs", type=int, default=64, help="cases per function (default 64)")
+    native.add_argument("--record", type=Path, help="write a new address-free recording after success")
+    replay = actions.add_parser("replay", help="check a saved run without executing its instructions")
+    replay.add_argument("recording", nargs="?", type=Path, default=SAMPLE)
+    for cmd in (native, replay):
+        cmd.add_argument("--model", action="append", type=Path, default=[], metavar="PATH",
+                         help="trusted local Rattle checkout or arm64-model folder, repeatable")
+        cmd.add_argument("--json", action="store_true", help="emit a machine-readable report")
+    return parser.parse_args(argv)
+
+
+def execute(args):
+    live = args.command == "run"
+    if live:
+        plan = corpus.Plan(args.seed, args.functions, args.inputs, args.profile)
+        if args.foundation_oracle and plan.profile != "calls":
+            raise ValueError("--foundation-oracle requires --profile calls")
+        if args.record and args.record.exists():
+            raise ValueError(f"refusing to overwrite {args.record}")
+        batch = corpus.collect(plan, hardware=True)
+    else:
+        batch = corpus.replay(args.recording)
+    report = batch.summary()
+    report["mode"] = "native" if live else "replay"
+    if live:
+        if args.foundation_oracle:
+            models.check_foundation(args.foundation_oracle.resolve(), batch)
+            report["foundation_oracle"] = "passed"
+        report["host"] = f"{platform.system()} {platform.machine()}"
+    report["models"] = []
+    checked = set()
+    for root in args.model:
+        folder = root / "arm64-model" if (root / "arm64-model").is_dir() else root
+        name = folder.resolve().parent.name
+        try:
+            fingerprint = models.fingerprint(folder)
+            core = models.fingerprint(folder, core_only=True)
+            if core in checked:
+                raise ValueError("duplicate A64 model sources")
+            with tempfile.TemporaryDirectory(prefix="a64check-model-") as tmp:
+                binary = models.build(folder, Path(tmp))
+                models.check(binary, batch)
+            if fingerprint != models.fingerprint(folder):
+                raise ValueError("model source files changed during the run")
+        except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"model {name} failed. {exc}") from exc
+        report["models"].append({"name": name, "source_sha256": fingerprint})
+        checked.add(core)
+    if live and args.record:
+        with args.record.open("xb") as out:
+            out.write(batch.portable())
+    return report
+
+
+def main(argv=None):
+    args = parse(sys.argv[1:] if argv is None else argv)
+    try:
+        report = execute(args)
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        print(f"a64check failed. {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return 0
+    print("PASS   " + ("live ARM64 vs Python" if report["mode"] == "native"
+                     else "recording vs Python (no native execution)"))
+    print(f"{report['functions']:,} functions · {report['cases']:,} cases · "
+          f"depth {report['max_depth']} · seed {report['seed']} · {report['profile']}")
+    if report.get("foundation_oracle"):
+        print("PASS   Foundation a64-functions")
+    if report["models"]:
+        for item in report["models"]:
+            print(f"PASS   {item['name']}  {item['source_sha256'][:12]}  "
+                  f"{report['steps_per_model']:,} model steps")
+    elif not report.get("foundation_oracle"):
+        print("No Lean model requested. Use --model PATH to include one.")
+    print(f"Corpus SHA-256  {report['corpus_sha256']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

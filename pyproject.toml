@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "a64-crosscheck"
+version = "0.1.0"
+description = "Compare AArch64 function behavior on hardware, in Python and in Rattle Lean models"
+requires-python = ">=3.9"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{name = "Ethan (@ethaenall)"}]
+dependencies = []
+
+[project.scripts]
+a64check = "a64check.__main__:main"
+
+[tool.setuptools]
+packages = ["a64check", "a64check.hardware"]
+
+[tool.setuptools.package-data]
+a64check = ["Crosscheck.lean", "hardware/observe.S", "hardware/reader.c", "sample.json"]

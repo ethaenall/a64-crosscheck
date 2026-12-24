@@ -1,0 +1,8 @@
+Original model passed all 512 cases
+Caught carry at overflow — model function 8 ('p'), input 4, x=18446744073709551615 y=1 nzcv=10 mismatch in nzcv (expected 6, got 4)
+Caught signed branch ignores overflow — model function 13 ('l'), input 2, x=1 y=1 nzcv=13 mismatch in x0 (expected 0, got 1)
+Caught carry branch excludes equal — model function 14 ('b'), input 2, x=1 y=1 nzcv=14 mismatch in x0 (expected 1, got 0)
+Caught CMP discards flags along with the result — model function 11 ('v'), input 1, x=0 y=0 nzcv=10 mismatch in nzcv (expected 6, got 10)
+Caught CBZ tests the low half only — model function 15 ('z'), input 6, x=9223372036854775808 y=1 nzcv=3 mismatch in x0 (expected 9223372036854775809, got 9223372036854775808)
+Caught BL skips the return site — model function 16 ('c'), input 1, x=0 y=0 nzcv=15 mismatch in steps (expected 7, got 6)
+Caught 6 of 6 model errors

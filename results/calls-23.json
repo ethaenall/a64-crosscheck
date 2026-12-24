@@ -1,0 +1,22 @@
+{
+  "functions": 512,
+  "cases": 131072,
+  "steps_per_model": 5070080,
+  "max_depth": 32,
+  "corpus_sha256": "8998b9b8577ee8d07abcb05ed1ca49516c23f57ff475cff66b9b58e27cb705e2",
+  "seed": 23,
+  "profile": "calls",
+  "mode": "native",
+  "foundation_oracle": "passed",
+  "host": "Darwin arm64",
+  "models": [
+    {
+      "name": "open",
+      "source_sha256": "c55ab2a9002d5689848932042d113aefec01580e65023ebdc4b8f39cdc64ce6d"
+    },
+    {
+      "name": "foundation",
+      "source_sha256": "c955163ce8f4a5a86f8a3d002742aa1a4b6465f1a2518a44255e686cdf41a4f4"
+    }
+  ]
+}
