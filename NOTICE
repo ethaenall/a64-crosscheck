@@ -19,6 +19,14 @@ The earlier single-instruction oracle credits roscopeco and collaborators.
 Neither project's A64 model, compiler nor original single-instruction
 native runner is included.
 
+The Mach-O reader adapts Ethan's earlier local compiler-output check
+in arm64-model/oracle/emitted/check.py at bd5b1e028. The compiler proofs
+add an unsigned distance program, both register-spill pairs, conditional
+branches, guards, concrete callers and a native full-width comparison.
+The Mac port is external. Its credits include xymoxy, bthnmrgz, Daniel
+Morris, noler-projects and ABOY-lm. Ethan integrated the Foundation
+port and developed this verification work with Codex assistance.
+
 Rattle
 Copyright 2026 Anthropic PBC
 This product includes software developed at Anthropic PBC.

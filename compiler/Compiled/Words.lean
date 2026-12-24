@@ -1,0 +1,29 @@
+-- SPDX-License-Identifier: Apache-2.0
+import Mixed.Basic
+
+/-! Words at the linked addresses in Rattle's arm64-macos distance_demo.
+The verifier reads these same definitions back from Lean for comparison. -/
+namespace Compiled
+open A64
+
+def mainPC : Word := 0x10000c000
+def fnPC : Word := 0x10000c784
+
+def mainWords : Array (BitVec 32) := #[
+  0xd10303e9, 0xeb1c013f, 0x54000042, 0x140000a8,
+  0xa9bf7bfd, 0x910003fd, 0xd102c3ff, 0xa93ed3b3,
+  0xd2800260, 0xd28007a1, 0x940001d7, 0xd2800541,
+  0xeb01001f, 0x54000081, 0xd2800549, 0xaa0903f3,
+  0x14000003, 0xd2800029, 0xaa0903f3, 0xaa1303e0,
+  0xa97ed3b3, 0x910003bf, 0xa8c17bfd, 0xd65f03c0]
+
+def fnWords : Array (BitVec 32) := #[
+  0xd10303e9, 0xeb1c013f, 0x54000042, 0x17fffec7,
+  0xa9bf7bfd, 0x910003fd, 0xd102c3ff, 0xa93ed3b3,
+  0xa93ddbb5, 0xaa0003f3, 0xaa0103f4, 0xeb01001f,
+  0x540000a2, 0xaa1303e1, 0xcb130280, 0xaa0003f5,
+  0x14000004, 0xaa1403e1, 0xcb140260, 0xaa0003f5,
+  0xaa1503e0, 0xa97ed3b3, 0xa97ddbb5, 0x910003bf,
+  0xa8c17bfd, 0xd65f03c0]
+
+end Compiled

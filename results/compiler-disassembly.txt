@@ -1,0 +1,53 @@
+main
+0x10000c000   d10303e9   sub     x9, sp, #0xc0
+0x10000c004   eb1c013f   cmp     x9, x28
+0x10000c008   54000042   b.hs    0x10000c010
+0x10000c00c   140000a8   b       0x10000c2ac
+0x10000c010   a9bf7bfd   stp     x29, x30, [sp, #-0x10]!
+0x10000c014   910003fd   mov     x29, sp
+0x10000c018   d102c3ff   sub     sp, sp, #0xb0
+0x10000c01c   a93ed3b3   stp     x19, x20, [x29, #-0x18]
+0x10000c020   d2800260   mov     x0, #0x13
+0x10000c024   d28007a1   mov     x1, #0x3d
+0x10000c028   940001d7   bl      0x10000c784
+0x10000c02c   d2800541   mov     x1, #0x2a
+0x10000c030   eb01001f   cmp     x0, x1
+0x10000c034   54000081   b.ne    0x10000c044
+0x10000c038   d2800549   mov     x9, #0x2a
+0x10000c03c   aa0903f3   mov     x19, x9
+0x10000c040   14000003   b       0x10000c04c
+0x10000c044   d2800029   mov     x9, #0x1
+0x10000c048   aa0903f3   mov     x19, x9
+0x10000c04c   aa1303e0   mov     x0, x19
+0x10000c050   a97ed3b3   ldp     x19, x20, [x29, #-0x18]
+0x10000c054   910003bf   mov     sp, x29
+0x10000c058   a8c17bfd   ldp     x29, x30, [sp], #0x10
+0x10000c05c   d65f03c0   ret
+
+distance
+0x10000c784   d10303e9   sub     x9, sp, #0xc0
+0x10000c788   eb1c013f   cmp     x9, x28
+0x10000c78c   54000042   b.hs    0x10000c794
+0x10000c790   17fffec7   b       0x10000c2ac
+0x10000c794   a9bf7bfd   stp     x29, x30, [sp, #-0x10]!
+0x10000c798   910003fd   mov     x29, sp
+0x10000c79c   d102c3ff   sub     sp, sp, #0xb0
+0x10000c7a0   a93ed3b3   stp     x19, x20, [x29, #-0x18]
+0x10000c7a4   a93ddbb5   stp     x21, x22, [x29, #-0x28]
+0x10000c7a8   aa0003f3   mov     x19, x0
+0x10000c7ac   aa0103f4   mov     x20, x1
+0x10000c7b0   eb01001f   cmp     x0, x1
+0x10000c7b4   540000a2   b.hs    0x10000c7c8
+0x10000c7b8   aa1303e1   mov     x1, x19
+0x10000c7bc   cb130280   sub     x0, x20, x19
+0x10000c7c0   aa0003f5   mov     x21, x0
+0x10000c7c4   14000004   b       0x10000c7d4
+0x10000c7c8   aa1403e1   mov     x1, x20
+0x10000c7cc   cb140260   sub     x0, x19, x20
+0x10000c7d0   aa0003f5   mov     x21, x0
+0x10000c7d4   aa1503e0   mov     x0, x21
+0x10000c7d8   a97ed3b3   ldp     x19, x20, [x29, #-0x18]
+0x10000c7dc   a97ddbb5   ldp     x21, x22, [x29, #-0x28]
+0x10000c7e0   910003bf   mov     sp, x29
+0x10000c7e4   a8c17bfd   ldp     x29, x30, [sp], #0x10
+0x10000c7e8   d65f03c0   ret

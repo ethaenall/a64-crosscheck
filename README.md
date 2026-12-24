@@ -64,6 +64,10 @@ python3 proofs/verify.py --open "$OPEN" --foundation "$FOUNDATION" --fresh --con
 
 The [proof guide](proofs/README.md) gives the exact theorem, the address assumptions and an overflow example where the sign bit alone picks the wrong branch.
 
+## Check code emitted by Rattle on Apple silicon
+
+The [compiler verification guide](compiler/README.md) follows a proved Rattle program into its signed Mach-O executable. A Lean theorem checks the linked distance function for all unsigned 64-bit input pairs. Nine concrete callers and a full-width native comparison exercise the result on hardware. [Local evidence](results/compiler.md)
+
 ## Development checks
 
 ```sh

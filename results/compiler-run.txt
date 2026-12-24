@@ -1,0 +1,34 @@
+.........
+----------------------------------------------------------------------
+Ran 9 tests in 0.008s
+
+OK
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.055s
+
+OK
+PASS Mac port f7f6996d2b0b69cbd5a3ba40d6983a1372cc2473, stages 2/3/4 and compiler f37aa4ca5cbbe1b4918040d9661f30ea46505b922fc39527159fa13777c46789
+AnTT facade b9f5e5d5d7ae8b91317ce5f3d9ed4e54745245d8304ca75780d7357e95142a7c
+Logic hashes 7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985
+PASS two clean builds with 42 logic libraries each, theorem f6a99eea18e800ba6b2a25277de1c9a4b266cea7374d62377d2907a54e71ea53
+Base Mach-O aa47856b95e55bc7619882cb9c6a9ab927ada54bfed9414e1a75ba1f33780479
+PASS 4 incorrect source programs rejected before emission
+PASS 9 source proofs and signed binaries with identical 104-byte callee
+PASS 1600 single-bit changes rejected across main and distance
+PASS open 8 proof modules replayed, 25 theorem audits, axioms ['Classical.choice', 'Quot.sound', 'propext']
+PASS foundation 8 proof modules replayed, 25 theorem audits, axioms ['Classical.choice', 'Quot.sound', 'propext']
+PASS open Lean rejected the wrong word, status and step count
+PASS foundation Lean rejected the wrong word, status and step count
+PASS open fresh kernel replay including imports
+PASS foundation fresh kernel replay including imports
+PASS base inputs (19, 61), proved result 42, observed exit 42, aa47856b95e55bc7619882cb9c6a9ab927ada54bfed9414e1a75ba1f33780479
+PASS swapped inputs (61, 19), proved result 42, observed exit 42, c9a8dc3fa838b83f8dfde82598a9986cebe9dead3a4a7ab68cd194e67a2636bd
+PASS equal inputs (19, 19), proved result 0, observed exit 42, d9e4f8b7168f355d1943e5e3341a06fa8a5047a123b8206b45d64867f8781834
+PASS mismatch inputs (19, 61), proved result 42, observed exit 1, cebad642396a0f5d304919f1ef7061718a2722acaab5203ad44483e6adc637c7
+PASS zero inputs (0, 0), proved result 0, observed exit 42, 3f4dcbf32d5327a04c55f72d52fef635bb47da56fa0da4f8e165e07d502807d9
+PASS signLt inputs (9223372036854775807, 9223372036854775808), proved result 1, observed exit 42, c7e5b09599539c4f5e3b6c27c6d86969657cdf7be6a3ad75066851bf25e0fb24
+PASS signGt inputs (9223372036854775808, 9223372036854775807), proved result 1, observed exit 42, 658bc4624b9a3fd2ee4ad0c6d2b5b035243600f9b10f35b4a7825526a463fb78
+PASS wideLt inputs (0, 9223372036854775808), proved result 9223372036854775808, observed exit 42, a141bf5a5c83421b8e3fe5c3ee21cc75c79fff53df242e3ec7573eb4e17ae143
+PASS wideGt inputs (9223372036854775808, 0), proved result 9223372036854775808, observed exit 42, 807717dd5920e8916873b1c0c6c9e82fa60fd7c462773d28747ee69db86eec7f
+PASS 103175 native full-width results, X19–X29 and SP checked after every call
