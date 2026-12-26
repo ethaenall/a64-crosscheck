@@ -20,6 +20,9 @@ import rattle_macos_archive as archive
 import bitops
 import differential
 
+# Source identity, displayed settings and emitted instructions all have separate checks.
+PROFILE_MODEL = {"preview": "open", "integrated": "open", "current": "current", "paths": "current"}
+
 
 @dataclass(frozen=True)
 class TargetCase:
@@ -108,7 +111,7 @@ def main():
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--jobs", type=int, choices=range(1, 7), default=1, help="parallel differential sessions")
-    parser.add_argument("--profile", choices=["preview", "integrated", "current"], default="preview")
+    parser.add_argument("--profile", choices=tuple(PROFILE_MODEL), default="preview")
     parser.add_argument("--mode", choices=["proof", "differential", "target", "all"], default="all")
     args = parser.parse_args()
     if sys.platform != "darwin" or platform.machine() != "arm64" or sys.version_info < (3, 11):
@@ -116,7 +119,7 @@ def main():
     if any(k.startswith("DYLD_") for k in os.environ):
         parser.error("remove DYLD overrides")
     spec = json.loads((ROOT / (args.profile + ".json")).read_text())
-    model_key = "current" if args.profile == "current" else "open"
+    model_key = PROFILE_MODEL[args.profile]
     b.require(check.MODELS[model_key] == spec["model"], "incorrect model for this profile")
     if args.profile != "preview":
         b.require(isinstance(spec.get("images"), dict), "missing image pins")
@@ -135,7 +138,7 @@ def main():
             b.require((kit / "VERSION").read_text().splitlines()[1:] ==
                       ["commit " + spec["commit"], "repository https://github.com/openrattleorg/rattle"],
                       "incorrect source identity")
-            if args.mode == "target" or (args.mode == "all" and args.profile == "current"):
+            if args.mode == "target" or (args.mode == "all" and args.profile in ("current", "paths")):
                 report["phase"] = "target"
                 report["target"] = target_check(kit, work)
             if args.mode in ("proof", "all"):

@@ -1,10 +1,20 @@
 # Open Rattle on Apple silicon
 
-This local experiment checks the Open Rattle archive built from `396100ae2`, on top of [the program suite in #1290](https://github.com/openrattleorg/rattle/pull/1290). The integrated build at `269ac698f` adds Darwin executable lookup and optimizer test changes. The [current profile](current.json) pins a private test export at `111da8484` that combines the port with Open Rattle main at `c11db8233`. All three builds are local previews. The export is a test fixture and must stay out of a pull request.
+This local experiment checks the Open Rattle archive built from `396100ae2`, on top of [the program suite in #1290](https://github.com/openrattleorg/rattle/pull/1290). The integrated build at `269ac698f` adds Darwin executable lookup and optimizer test changes. The [current profile](current.json) pins a private test export at `111da8484` that combines the port with Open Rattle main at `c11db8233`. The [paths profile](paths.json) pins the same compiler after two changes to how the Mac support library is built. All four builds are local previews. The export is a test fixture and must stay out of a pull request.
 
 The compiler emits the distance function at `0x10000c77c` in the first executable. The overflow branch points 1,280 bytes back from the function entry. These addresses differ from those in the [Foundation experiment](../compiler/README.md). The [manifest](preview.json) binds the exact compiler, facade, archive, logic libraries, proof, model and bitwise executables. A different build requires reviewing those inputs again.
 
 ## Reproduce
+
+For the checkout-path experiment at `23f623c65`, run the following command from the root of A64 Crosscheck. Set the three paths to the local archive, the corresponding Git checkout and a new directory for the results.
+
+```sh
+python3 -B candidate/open_mac/run_open.py "$ARCHIVE" --repo "$OPEN" --out "$OUTPUT" --profile paths --jobs 4
+```
+
+On one Apple M5 Pro, two clean checkouts with different path lengths produced the same signed library. One path contained spaces and a non-ASCII character. The two checkouts used the same seed, AnTT executable, Cargo cache, Xcode and Rust toolchain. Three packages from the two builds matched byte for byte. That observation only establishes repeatability on this setup. The verifier checks the supplied archive against the recorded digest. Independent builds require a separate byte comparison.
+
+## Earlier local builds
 
 Use a trusted local copy of this repository, a checkout containing the exact preview commit, the matching tarball, native Python 3.11+, Xcode Command Line Tools and Lean 4.33.1 on Apple silicon. Run from the A64 Crosscheck root with a new output directory.
 
