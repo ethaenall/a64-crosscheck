@@ -4,7 +4,9 @@ Run a small AArch64 function on a processor, then give its linked instructions a
 
 A wrong return address can skip an addition and still give the right answer when the operand is zero. The instruction count catches that mistake. Run [the controls](tools/controls.py) to see this and five other failures.
 
-## Run it in a minute
+**Want to run a Rattle program on a Mac?** [Start with the Apple silicon example](examples/mac-first-run/). It runs on its own. You can skip the Python package below.
+
+## Try the verifier in a minute
 
 On Linux or macOS with Python 3.9 or newer, clone this repository or unpack a
 [source release](https://github.com/ethaenall/a64-crosscheck/releases). The Python CLI has no runtime dependencies.
@@ -21,7 +23,7 @@ python3 -m venv .venv
 
 Expect 32 functions and 1,024 cases. Replay checks the included recording against Python. To run the same cases on an ARM64 processor, use `.venv/bin/a64check run --functions 32 --inputs 32`. Add `--json` to record the version, schedule and corpus digest.
 
-## Try Rattle on Apple silicon
+## About the Mac example
 
 [Edit and run a native program](examples/mac-first-run/) with Apple’s Command Line Tools on macOS 15 or later. The [launcher](https://github.com/ethaenall/a64-crosscheck/blob/7c48b71a40517f7dabb4ca995b0e9714630ad744/examples/mac-first-run/try-mac.py) checks a specific experimental Foundation package before use. GitHub lists the download for expiry on January 2, 2027. Save the archive to run offline. The example skips proofs and ships separately from 0.1.1.
 
@@ -52,6 +54,7 @@ A model path can also point directly to `arm64-model`. The driver copies Lean so
 | Is the linked function correct for arbitrary inputs in the modeled state? | [Three functions from a Mac compiler](candidate/README.md) |
 | Can I replay the machine-code proofs without that compiler? | [Replay with a pinned Foundation model](candidate/README.md#replay-the-proofs) |
 | Did a new build change a generated program? | [Three build modes and automatic reduction](candidate/README.md#generated-programs) |
+| Why did a signed executable change? | [Compare two Mac builds](docs/mac-image-review.md) |
 | Will the archive install on a clean Mac? | [Install test, measurements and repeat runs](docs/releases.md) |
 | Which parts of the backend are covered? | [Encoding and execution results](results/backend.md) |
 

@@ -29,6 +29,12 @@ GitHub lists [this artifact](https://github.com/rattle-foundation/rattle/actions
 /usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py --download
 ```
 
+Expect a proof warning and **`Hello from Rattle on macOS`**. You can [edit the program now](#try-an-edit).
+
+The script prints the rerun command before it starts compiling. If you press Control-C during the build, retry with that command. If setup stopped before you saw it, repeat setup with `--into "Another project"`. The script refuses to overwrite existing folders. Spaces and Unicode work. Avoid commas and equals signs in project paths because the compiler treats them as separators.
+
+## Optional offline install
+
 To keep a copy for a later install, download the original tarball while the artifact is available. The launcher’s `--download` option only keeps the extracted compiler.
 
 ```sh
@@ -40,8 +46,6 @@ To install offline, use the saved tarball in a fresh folder or choose a second p
 ```sh
 /usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py saved/rattle-aarch64-macos.tar.gz --into rattle-offline
 ```
-
-Expect a proof warning and `Hello from Rattle on macOS`. The script prints the rerun command before it starts compiling. If you press Control-C during the build, retry with that command. If setup stopped before you saw it, repeat setup with `--into "Another project"`. The script refuses to overwrite existing folders. Spaces and Unicode work. Avoid commas and equals signs in project paths because the compiler treats them as separators.
 
 ## Try an edit
 
