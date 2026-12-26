@@ -1,21 +1,20 @@
 # Run Rattle on an Apple silicon Mac
 
-Start with macOS 15 or later, a native Terminal and Apple’s Command Line Tools. This example uses Foundation’s experimental compiler. **Builds skip proofs.** The launcher runs code with your account’s file permissions.
+You’ll need macOS 15 or later, a native Terminal and Apple’s Command Line Tools. For the first download, sign in to the GitHub CLI with an account that can read [Foundation’s Mac build](https://github.com/rattle-foundation/rattle/actions/runs/51918299342). If you already have the example and a [saved archive](#make-another-project-offline), you can work offline.
 
-Review the scripts and [Foundation CI build](https://github.com/rattle-foundation/rattle/actions/runs/51897720755) before you start. If macOS marks a script or download as quarantined, stop and check its source. The launcher leaves quarantine in place.
+**This compiler is experimental and skips proofs.** Review the [launcher](try-mac.py) and the build before running them. Your program runs with your account’s file permissions. If macOS marks a file as quarantined, stop and check its source. The launcher leaves quarantine in place.
 
 ## Get the example
 
-If you already have a trusted checkout, use its [try-mac.py](try-mac.py) directly. Otherwise, run these commands in a fresh folder. They check out the example at its reviewed commit. Stop if any command fails.
+In a fresh folder, check out the two scripts, license and credits at the reviewed commit. Stop if any command fails.
 
 ```sh
 (
   set -eu
-  revision=7c48b71a40517f7dabb4ca995b0e9714630ad744
-  printf '%s\n' "$revision" | grep -Eq '^[0-9a-f]{40}$'
+  revision=5175ccc371f1ea1093ed6100144c9a103ce6ab19
   git clone --filter=blob:none --no-checkout https://github.com/ethaenall/a64-crosscheck.git a64-tryout
   cd a64-tryout
-  git sparse-checkout set --no-cone '/examples/mac-first-run/'
+  git sparse-checkout set --no-cone '/examples/mac-first-run/*.py' '/LICENSE' '/NOTICE'
   git checkout --detach "$revision"
   test "$(git rev-parse HEAD)" = "$revision"
 )
@@ -23,33 +22,19 @@ If you already have a trusted checkout, use its [try-mac.py](try-mac.py) directl
 
 ## Build and run
 
-GitHub lists [this artifact](https://github.com/rattle-foundation/rattle/actions/runs/51897720755/artifacts/17893191676) for expiry on **2027-01-02 at 04:54 UTC**. From the directory containing `a64-tryout`, use an authenticated GitHub CLI to download it while available.
+From the folder containing `a64-tryout`, run
 
 ```sh
 /usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py --download
 ```
 
-Expect a proof warning and **`Hello from Rattle on macOS`**. You can [edit the program now](#try-an-edit).
+Expect a proof warning and **`Hello from Rattle on macOS`**. Your project lives in `rattle-demo`. The download also saves the verified archive there for [offline use](#make-another-project-offline).
 
-The script prints the rerun command before it starts compiling. If you press Control-C during the build, retry with that command. If setup stopped before you saw it, repeat setup with `--into "Another project"`. The script refuses to overwrite existing folders. Spaces and Unicode work. Avoid commas and equals signs in project paths because the compiler treats them as separators.
-
-## Optional offline install
-
-To keep a copy for a later install, download the original tarball while the artifact is available. The launcher’s `--download` option only keeps the extracted compiler.
-
-```sh
-gh run download 51897720755 -R rattle-foundation/rattle -n rattle-aarch64-macos -D saved
-```
-
-To install offline, use the saved tarball in a fresh folder or choose a second project as below. This command also works after expiry.
-
-```sh
-/usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py saved/rattle-aarch64-macos.tar.gz --into rattle-offline
-```
+GitHub lists [the download](https://github.com/rattle-foundation/rattle/actions/runs/51918299342/artifacts/17900728824) for expiry on **January 2, 2027 at 08:10 UTC**. After that, use a saved archive. Existing projects can still build without the download.
 
 ## Try an edit
 
-For the offline example, substitute `rattle-offline` for `rattle-demo` below. Replace the greeting inside `rattle-demo/src/main.rt` with these two lines.
+Open `rattle-demo/src/main.rt`. Replace the greeting inside `main` with these two lines.
 
 ```rattle
     let x: u32 = true;
@@ -60,21 +45,43 @@ For the offline example, substitute `rattle-offline` for `rattle-demo` below. Re
 ./rattle-demo/run
 ```
 
-The compiler points at `true`. Replace it with `42`, save and run again. Expect `The answer is 42`. A failed build never runs the previous program.
+The compiler points at `true`. Replace it with `42`, save and rerun. Expect **`The answer is 42`**. A failed build never runs the previous program.
+
+## Make another project offline
+
+Keep `a64-tryout` and `rattle-demo/rattle-aarch64-macos.tar.gz` together if you want to set up another project later. This creates a fresh example without contacting GitHub.
+
+```sh
+/usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py rattle-demo/rattle-aarch64-macos.tar.gz --into rattle-offline
+./rattle-offline/run
+```
+
+You can substitute the path to either supported archive. A local install leaves your original file in place. Once installed, `./run` uses the extracted compiler. The archive and compiler are excluded from Git in the generated project.
+
+## If setup stops
+
+* During compilation, press Control-C to stop. Retry with the command printed before the build.
+* If setup stopped before you saw that command, repeat setup with `--into "Another project"`. The launcher refuses to overwrite existing folders.
+* Spaces and Unicode work. Avoid commas and equals signs in project paths because the compiler treats them as separators.
 
 ## What the launcher checks
 
-The compiler comes from [Foundation #610](https://github.com/rattle-foundation/rattle/pull/610), test merge `e8d88ca476e8b497dffd9cf6fab66480d01f7b8d`. The inner tarball’s SHA-256 is `dd33a4d48be4ce84fcb428d9fac8b33ad4ba7918ebb6c83e4c760095dce067bb`.
+The default download is the [Mac branch build at d3a2502](https://github.com/ethaenall/a64-crosscheck/blob/1af9ead97f14dccadb9180e3f33a0ca671385d7e/docs/mac-image-review.md). The earlier [Foundation #610 test build](https://github.com/rattle-foundation/rattle/actions/runs/51897720755) still works from a saved archive. The launcher checks the SHA-256 of the tarball before unpacking it.
 
-The launcher checks the pinned checksum list and all 1,330 entries on each run. It uses the package’s `build.sh` to rebuild one file in a fresh temporary directory, then checks for an arm64 executable. The compiler and program get a temporary home and a minimal environment. Keep the local compiler folder and its licenses together. Nothing is installed system-wide.
+| Foundation build | SHA-256 of `rattle-aarch64-macos.tar.gz` |
+| --- | --- |
+| `d3a2502` | `29f8a82a01b576d4654ecda9ee477f9de6b4b1e6a93f3cee9864fd5f323c6186` |
+| `e8d88ca` | `dd33a4d48be4ce84fcb428d9fac8b33ad4ba7918ebb6c83e4c760095dce067bb` |
+
+On each run the launcher checks the checksum list for the installed build and all 1,330 entries. It uses the package’s `build.sh` to rebuild one file in a fresh temporary directory, then checks for an arm64 executable. The compiler and program get a temporary home and a minimal environment. Keep the compiler folder and its licenses together. Nothing is installed system-wide.
 
 ## Optional package manager
 
-The launcher works with Apple’s Python 3.9. For the full project workflow, use Python 3.11 or later with the generated `Rattle.json`. This direct command uses your normal environment, skips the launcher’s checks and can reuse cached builds under `target/`.
+The launcher works with Apple’s Python 3.9. For the full project workflow, use Python 3.11 or later with the generated `Rattle.json`. This direct command uses your normal environment, skips the launcher’s checks and can reuse builds under `target/`. It can also cache compiler information in `~/.cache/cargo-rattle/`.
 
 ```sh
 cd rattle-demo
 python3 -IB rattle-aarch64-macos/cargo-rattle run --compiler "$PWD/rattle-aarch64-macos"
 ```
 
-To run the [tests](check-mac.py), pass the original tarball to `/usr/bin/python3 -IB check-mac.py` from the example folder. Tests use temporary projects.
+To run the [tests](check-mac.py) from the example folder, pass both original tarballs to `/usr/bin/python3 -IB check-mac.py NEW.tar.gz OLD.tar.gz`. Tests use temporary projects.

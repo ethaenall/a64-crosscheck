@@ -25,7 +25,7 @@ Expect 32 functions and 1,024 cases. Replay checks the included recording agains
 
 ## About the Mac example
 
-[Edit and run a native program](examples/mac-first-run/) with Apple’s Command Line Tools on macOS 15 or later. The [launcher](https://github.com/ethaenall/a64-crosscheck/blob/7c48b71a40517f7dabb4ca995b0e9714630ad744/examples/mac-first-run/try-mac.py) checks a specific experimental Foundation package before use. GitHub lists the download for expiry on January 2, 2027. Save the archive to run offline. The example skips proofs and ships separately from 0.1.1.
+[Edit and run a native program](examples/mac-first-run/) with Apple’s Command Line Tools on macOS 15 or later. The [launcher](https://github.com/ethaenall/a64-crosscheck/blob/5175ccc371f1ea1093ed6100144c9a103ce6ab19/examples/mac-first-run/try-mac.py) checks a specific experimental Foundation package before use. GitHub lists the download for expiry on January 2, 2027. The launcher saves the verified archive so you can make new projects offline. The example skips proofs and ships separately from 0.1.1.
 
 ## Try the recording
 
