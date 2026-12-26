@@ -46,3 +46,8 @@ class TargetTests(unittest.TestCase):
     def test_conflicting_settings(self):
         with self.assertRaisesRegex(ValueError, "wrong Mac target"):
             self.run_probe(extra='target_os="linux"\n')
+
+    def test_reject_conflicting_or_duplicate_family_flags(self):
+        for flag in ("windows", "unix"):
+            with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, "wrong Mac target"):
+                self.run_probe(extra=flag + "\n")

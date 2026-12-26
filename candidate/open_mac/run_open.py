@@ -54,7 +54,8 @@ def target_check(kit, work):
     expected = ['target_arch="aarch64"', 'target_family="unix"', 'target_os="macos"', 'target_vendor="apple"']
     keys = {k.split("=")[0] for k in expected}
     selected = [line for line in cfg.stdout.splitlines() if line.partition("=")[0] in keys]
-    b.require(sorted(selected) == sorted(expected) and "unix" in cfg.stdout.splitlines(), "wrong Mac target query")
+    families = [line for line in cfg.stdout.splitlines() if line in ("unix", "windows")]
+    b.require(sorted(selected) == sorted(expected) and families == ["unix"], "wrong Mac target query")
     print("PASS Mac target query and native selections 71, 73, 71 in all three modes", flush=True)
     return {"settings": selected, "modes": report}
 

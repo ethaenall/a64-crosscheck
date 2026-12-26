@@ -18,6 +18,18 @@ python3 -m venv .venv
 .venv/bin/a64check replay
 ```
 
+## Check Open Rattle machine code
+
+On an Apple silicon Mac with Xcode Command Line Tools and native Python 3.11+, run
+the recorded 26-instruction distance function against 103,175 input pairs.
+
+```sh
+python3 -IB candidate/open_mac/replay.py --native
+```
+
+[Replay the Lean proofs on Linux or macOS](candidate/open_mac/README.md#run-the-public-checks)
+using a public model and the recorded words. Both checks work without a compiler archive.
+
 ## Try the recording
 
 From this directory, with Python 3.9 or later, run
