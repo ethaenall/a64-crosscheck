@@ -21,6 +21,10 @@ python3 -m venv .venv
 
 Expect 32 functions and 1,024 cases. Replay checks the included recording against Python. To run the same cases on an ARM64 processor, use `.venv/bin/a64check run --functions 32 --inputs 32`. Add `--json` to record the version, schedule and corpus digest.
 
+## Try Rattle on Apple silicon
+
+[Edit and run a native program](examples/mac-first-run/) with Apple’s Command Line Tools on macOS 15 or later. The [launcher](https://github.com/ethaenall/a64-crosscheck/blob/7c48b71a40517f7dabb4ca995b0e9714630ad744/examples/mac-first-run/try-mac.py) checks a specific experimental Foundation package before use. GitHub lists the download for expiry on January 2, 2027. Save the archive to run offline. The example skips proofs and ships separately from 0.1.1.
+
 ## Try the recording
 
 From this directory, with Python 3.9 or later, run
@@ -104,7 +108,7 @@ The [backend guide](backend/README.md) covers the 119 instruction encoders, five
 
 ## Cite a result
 
-Use the [citation for this release](CITATION.cff). When you report a comparison, include the compiler digest, model revision, seed and CPU so someone else can repeat it. The [hosted archive example](docs/hosted-archive.md) shows how to identify the exact build.
+Cite [A64 Crosscheck 0.1.1](https://doi.org/10.5281/zenodo.25657386) using [CITATION.cff](CITATION.cff). For work on a later commit, include its Git SHA. When you report a comparison, include the compiler digest, model revision, seed and CPU so someone else can repeat it. The [hosted archive example](docs/hosted-archive.md) shows how to identify the exact build.
 
 ## Development checks
 

@@ -43,3 +43,7 @@ Use the same archive, source revision, suite commit, program count and native Py
 | M5 | Apple M5 Pro, macOS 27.2, [recorded run](../candidate/evidence/report.json) |
 
 Rosetta translation, Linux guests and GitHub-hosted tests of the standalone runner are separate from this table.
+
+## Archive a release of A64 Crosscheck
+
+Before tagging a new version, update the version, date and release link in `CITATION.cff` and remove the previous release’s `doi` and `commit`. Verify the tag and published checksums. When Zenodo archives the tag, compare the deposited source against it. Set `doi` on the main branch to that version’s DOI and `commit` to the full tagged SHA. Leave the tag unchanged.

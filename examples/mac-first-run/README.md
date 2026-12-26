@@ -6,12 +6,12 @@ Review the scripts and [Foundation CI build](https://github.com/rattle-foundatio
 
 ## Get the example
 
-If you already have a trusted checkout, use its [try-mac.py](try-mac.py) directly. Otherwise, replace the placeholder with the full 40-character **A64 Crosscheck** commit from the link in the repository README. This checks out just the example folder. Stop if any command fails.
+If you already have a trusted checkout, use its [try-mac.py](try-mac.py) directly. Otherwise, run these commands in a fresh folder. They check out the example at its reviewed commit. Stop if any command fails.
 
 ```sh
 (
   set -eu
-  revision=REPLACE_WITH_REVIEWED_COMMIT
+  revision=7c48b71a40517f7dabb4ca995b0e9714630ad744
   printf '%s\n' "$revision" | grep -Eq '^[0-9a-f]{40}$'
   git clone --filter=blob:none --no-checkout https://github.com/ethaenall/a64-crosscheck.git a64-tryout
   cd a64-tryout
@@ -29,17 +29,23 @@ GitHub lists [this artifact](https://github.com/rattle-foundation/rattle/actions
 /usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py --download
 ```
 
-If you already have that build’s exact tarball, this offline command also works after expiry.
+To keep a copy for a later install, download the original tarball while the artifact is available. The launcher’s `--download` option only keeps the extracted compiler.
 
 ```sh
-/usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py "$HOME/Downloads/rattle-aarch64-macos.tar.gz"
+gh run download 51897720755 -R rattle-foundation/rattle -n rattle-aarch64-macos -D saved
+```
+
+To install offline, use the saved tarball in a fresh folder or choose a second project as below. This command also works after expiry.
+
+```sh
+/usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py saved/rattle-aarch64-macos.tar.gz --into rattle-offline
 ```
 
 Expect a proof warning and `Hello from Rattle on macOS`. The script prints the rerun command before it starts compiling. If you press Control-C during the build, retry with that command. If setup stopped before you saw it, repeat setup with `--into "Another project"`. The script refuses to overwrite existing folders. Spaces and Unicode work. Avoid commas and equals signs in project paths because the compiler treats them as separators.
 
 ## Try an edit
 
-Replace the greeting inside `rattle-demo/src/main.rt` with these two lines.
+For the offline example, substitute `rattle-offline` for `rattle-demo` below. Replace the greeting inside `rattle-demo/src/main.rt` with these two lines.
 
 ```rattle
     let x: u32 = true;

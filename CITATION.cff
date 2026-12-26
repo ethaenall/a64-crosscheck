@@ -7,6 +7,8 @@ authors:
     given-names: Ethan
     website: "https://github.com/ethaenall"
 version: "0.1.1"
+doi: "10.5281/zenodo.25657386"
+commit: "3f6b617ddd523bdfc3117d539205b38e003d6ee5"
 date-released: 2026-12-26
 license: Apache-2.0
 repository-code: "https://github.com/ethaenall/a64-crosscheck"
