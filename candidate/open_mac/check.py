@@ -15,6 +15,7 @@ sys.path.insert(0, str(HERE.parent.parent / "proofs"))
 from verify import ALLOWED, models, prepare, run
 
 MODELS = {
+    "current": "2d09f2061849135bda60f21b1c75ed57a44c53253ed4c1f119c295bef30a3869",
     "open": "8632ea52f3cf33ccb0e4b8b16331e4d650714b5d349d43ab6c0c48c46e1db714",
 }
 THEOREMS = (
@@ -43,10 +44,10 @@ def controls(project, source):
                 "is false" in task.stdout, f"bad control {theorem}\n{task.stdout[-900:]}")
 
 
-def prove(work, flavor, original, source):
+def prove(work, flavor, original, source, *, model_key=None):
     project = work / flavor
     prepare(project, original, flavor)
-    require(models.fingerprint(project, core_only=True) == MODELS[flavor],
+    require(models.fingerprint(project, core_only=True) == MODELS[model_key or flavor],
             f"wrong A64 sources for {flavor}")
     require((project / "lean-toolchain").read_text().strip() == "leanprover/lean4:v4.33.1",
             f"wrong toolchain pin for {flavor}")

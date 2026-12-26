@@ -1,6 +1,6 @@
 # Open Rattle on Apple silicon
 
-This local experiment checks the Open Rattle archive built from `396100ae2`, on top of [the program suite in #1290](https://github.com/openrattleorg/rattle/pull/1290). The integrated build at `269ac698f` adds Darwin executable lookup and optimizer test changes. Both revisions are private previews.
+This local experiment checks the Open Rattle archive built from `396100ae2`, on top of [the program suite in #1290](https://github.com/openrattleorg/rattle/pull/1290). The integrated build at `269ac698f` adds Darwin executable lookup and optimizer test changes. The [current profile](current.json) pins a private test export at `111da8484` that combines the port with Open Rattle main at `c11db8233`. All three builds are local previews. The export is a test fixture and must stay out of a pull request.
 
 The compiler emits the distance function at `0x10000c77c` in the first executable. The overflow branch points 1,280 bytes back from the function entry. These addresses differ from those in the [Foundation experiment](../compiler/README.md). The [manifest](preview.json) binds the exact compiler, facade, archive, logic libraries, proof, model and bitwise executables. A different build requires reviewing those inputs again.
 
@@ -13,6 +13,14 @@ python3 -B candidate/open_mac/run_open.py "$ARCHIVE" --repo "$OPEN" --out "$OUTP
 ```
 
 For [the integrated build](integrated.json), add `--profile integrated`. The runner pins the new archive, compiler, library, theorem, bitwise images and all nine executable digests. The instruction words and linked addresses have to match the original Lean file exactly. Only the SHA-256 comments may differ. To test a future release, review its own artifacts and proof inputs first. An unrecognized archive fails before compilation.
+
+For the newer test export, use `--profile current`. This selects a second reviewed ARM64 model. The old profiles still require their original model. The full run also checks which source branch the compiler selects for a Mac.
+
+```sh
+python3 -B candidate/open_mac/run_open.py "$ARCHIVE" --repo "$OPEN" --out "$OUTPUT" --profile current --jobs 4
+```
+
+To isolate that regression, add `--mode target`. The [test program](fixture/target.rs) returns 71 on Apple silicon, 19 on x86-64 Linux and 31 on ARM64 Linux. Each mode compiles it, edits the Mac return value to 73 and restores 71. Incremental mode uses the same compiler process across both edits. The runner checks each native exit status and the target settings the CLI prints. The old integrated archive reproduces the bug with `--profile integrated --mode target` and returns 19 on the first build. A target check tests observable behavior and does not prove the source expander correct.
 
 Use `--jobs 5` to run up to five independent compiler sessions at once. The default is one. Edits within an incremental session stay serial and the report keeps the same case order.
 

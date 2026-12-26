@@ -222,11 +222,11 @@ def execute(binary, env):
     return r.returncode, sha256(data).hexdigest()
 
 
-def session(kit, root, env, mode, cases, fault=False):
+def session(kit, root, env, mode, cases, fault=False, *, rust_dialect=False):
     """Fresh binaries for the cold modes. One live compiler process for each incremental sequence."""
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         folder = Path(tmp)
-        source, binary = folder / "input.rt", folder / "result"
+        source, binary = folder / ("input.rs" if rust_dialect else "input.rt"), folder / "result"
         args = [kit / "rattle", "build", "--target", "arm64-macos", "--unproved",
                 "--threads", "2", "--crate-name", "trial", "--output", binary,
                 *MODES[mode], f"trial={source}"]
