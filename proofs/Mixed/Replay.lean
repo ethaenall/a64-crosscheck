@@ -45,6 +45,7 @@ theorem replay_correct (ops : List Op) (x y : Word) (f : Flags)
     (show 0x400000 % 4 = 0 by decide) fits
     (show 0x800000 < limit by decide) bytes
     (show 0x200000 < limit by decide) rfl
+    (by change StackOK 0x800000; unfold StackOK; decide)
   rw [List.size_toArray] at h
   exact ⟨size, h⟩
 

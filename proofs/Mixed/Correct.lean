@@ -15,6 +15,7 @@ internal return sites. In Foundation every 64-bit address satisfies this. -/
 structure Addresses (s : State) (words : Nat) : Prop where
   sp : s.sp.toNat < limit
   lr : (s.regs 30).toNat < limit
+  aligned : StackOK s.sp
   code : ∀ i, i < words → (s.pc + BitVec.ofNat 64 (4*i)).toNat < limit
 
 private theorem shift {s : State} {k n : Nat} (a : Addresses s (k+n))
@@ -41,7 +42,7 @@ private theorem join {s u t : State} {k n : Nat} (a : run k s = some u)
 
 private theorem epilogue (s t : State) (back : t.pc = s.pc + 12)
     (same : t.code = s.code) (lo : t.sp.toNat < limit)
-    (link : (leave t).pc.toNat < limit)
+    (link : (leave t).pc.toNat < limit) (aligned : StackOK t.sp)
     (h3 : s.code (s.pc + 12).toNat = some (encode (.addReg 0 0 1 0)))
     (h4 : s.code (s.pc + 16).toNat = some (encode (.ldp 29 30 31 1 2)))
     (h5 : s.code (s.pc + 20).toNat = some (encode (.ret 30))) :
@@ -60,7 +61,7 @@ private theorem epilogue (s t : State) (back : t.pc = s.pc + 12)
   rw [appendRun 2 1, first]
   change run 1 u = _
   rw [fetch last (by decide)]
-  exact congrArg some (pop t lo link)
+  exact congrArg some (pop t lo link aligned)
 
 /-- Every finite program computes its source result and flags at exactly
 the source step count. All other registers and memory outside the reserved
@@ -95,17 +96,18 @@ theorem correct (ops : List Op) (s : State)
         rw [fetch (i := .addImm 29 31 0) (word := by exact h1) (by decide)]
         rw [fetch (i := .bl 4) (word := by
           change s.code (s.pc + 4 + 4).toNat = _
-          rw [BitVec.add_assoc]; exact h2) (by decide), push s addr.sp (by omega)]
+          rw [BitVec.add_assoc]; exact h2) (by decide), push s addr.sp (by omega) addr.aligned]
         rfl
       have used : (enter s).sp.toNat + 16 = s.sp.toNat := by
         change (s.sp - 16).toNat + 16 = _
         simp only [BitVec.toNat_sub, show (16 : Word).toNat = 16 from rfl]; omega
       have next : Addresses (enter s) (emit ops).length :=
-        ⟨by have := addr.sp; omega, addr.code 3 (by omega), shift (s:=s) (k:=6) (n:=(emit ops).length) addr⟩
+        ⟨by have := addr.sp; omega, addr.code 3 (by omega),
+          stackOK_enter s addr.aligned (by omega), shift (s:=s) (k:=6) (n:=(emit ops).length) addr⟩
       obtain ⟨t, ht, result⟩ := ih (enter s) rest (by omega) next
       have done := frame s t _ _ _ space result
       have last := epilogue s t result.pc result.code (by rw [result.sp]; exact next.sp)
-        (by rw [done.pc]; exact addr.lr) h3 h4 h5
+        (by rw [done.pc]; exact addr.lr) (by rw [result.sp]; exact next.aligned) h3 h4 h5
       have post := join ht.runs last
       rw [Nat.add_comm] at post
       have whole := join first post
@@ -115,7 +117,7 @@ theorem correct (ops : List Op) (s : State)
       rw [layout, List.length_append, List.length_map] at addr
       obtain ⟨front, rest⟩ := prefix_correct s op ops call image
       have next : Addresses (advance s op) (emit ops).length :=
-        ⟨addr.sp, addr.lr, shift (s:=s) (k:=(lower op).length) (n:=(emit ops).length) addr⟩
+        ⟨addr.sp, addr.lr, addr.aligned, shift (s:=s) (k:=(lower op).length) (n:=(emit ops).length) addr⟩
       obtain ⟨t, ht, result⟩ := ih (advance s op) rest space next
       simp only [eval, if_neg call]
       refine ⟨t, join front ht, result.value, ?_, result.pc, result.sp, result.flags,

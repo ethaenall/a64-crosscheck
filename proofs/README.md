@@ -7,7 +7,7 @@
 ## What follows from the proof
 
 - The first visit to the caller's return address comes from `RET X30`, at the exact dynamic step predicted by the source evaluator. The number of words in the image always suffices as fuel.
-- X0 has the specified value. The negative, zero, carry and overflow flags have the specified values. All other registers, the stack pointer, code and memory outside the reserved stack frames are preserved.
+- X0 has the specified value. The negative, zero, carry and overflow flags have the specified values. All other general-purpose registers, the stack pointer, code and memory outside the reserved stack frames are preserved.
 - A call executes its suffix in a new frame, then adds X1 after returning without changing the callee's flags. [`eval_iterative`](Mixed/Loop.lean) proves that accumulating all those additions at the end, as the Python evaluator does, gives the same result, flags and step count.
 - [`legacy_correct`](foundation/Legacy.lean) recovers the entire earlier [Foundation #293](https://github.com/rattle-foundation/rattle/pull/293) guarantee without any new assumptions. The old programs have identical encodings, stack requirements, values and flags. Their step counts equal their image lengths.
 
@@ -50,6 +50,14 @@ python3 proofs/verify.py --open "$OPEN" --foundation "$FOUNDATION" --live \
 
 ## Assumptions and limits
 
-The code array is aligned to four bytes and contains the exact [template words](Mixed/Templates.lean). Each nested call needs 16 bytes below the entry stack pointer. The return address is outside the image. [Open Rattle](open/Frame.lean) uses word memory and removes address tags. The image must fit below 2⁵⁵ and SP and LR must be below 2⁵⁵. [Foundation](foundation/Frame.lean) has byte memory and uses the full 64-bit range. The native driver additionally checks stack and link alignment.
+The code array is aligned to four bytes and contains the exact [template words](Mixed/Templates.lean). Each nested call needs 16 bytes below the entry stack pointer. The return address is outside the image. Both Open Rattle models remove address tags. The image must fit below 2⁵⁵ and SP and LR must be below 2⁵⁵. The native driver checks stack and link alignment.
+
+| Model | Stack assumption in the proof |
+| --- | --- |
+| [Foundation](foundation/Frame.lean) | Byte memory over the full 64-bit range. The proof needs space for each frame. |
+| [Earlier Open Rattle](open/Frame.lean) | A store writes a word at its exact address. Space suffices. |
+| [Open Rattle with aligned memory cells](open-aligned/Frame.lean) | SP must also be a multiple of 16. Each push preserves this alignment. |
+
+The [aligned model](https://github.com/openrattleorg/rattle/tree/ede3c87e0e8c25d30299356a74a65511fe7fb22f/arm64-model) stores bytes in aligned eight-byte cells. An example checked by Lean starts with SP at 17. A push reserves bytes 1 through 16 and changes the cell at 0. Without alignment we could no longer promise that cells below the frame stay unchanged. The replay stack starts at `0x800000`, which satisfies the new requirement. The recording format and the conclusion of `replay_correct` are unchanged.
 
 The proofs concern the two Lean models. The Python, C and assembly code, assembler, linker, parser and hardware are checked empirically. This work does not establish correctness of the full compiler, every ARM64 instruction, faults, concurrency, arbitrary binaries or timing.
