@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -125,6 +126,41 @@ def check_mutations():
                 if before != m.case.expected_exit or after != m.expected:
                     raise ValueError(f"{mode} u{m.case.width} {m.old}: statuses {before}, {after}")
             print(f"PASS {mode}: {len(controls)} original cases and {len(controls)} detected changes")
+
+
+class BatchOrder(unittest.TestCase):
+    def test_delayed_first_session_keeps_its_place_and_edit_history(self):
+        cases = list(range(3 * diff.BATCH + 1))
+        later = threading.Event()
+
+        def compile_batch(group):
+            if group[0] == 0:
+                self.assertTrue(later.wait(10))
+            else:
+                later.set()
+            return tuple(group)
+
+        actual = list(diff._batches(cases, 2, compile_batch))
+        serial = list(diff._batches(cases, 1, tuple))
+        self.assertEqual(actual, serial)
+        self.assertEqual([len(batch) for _, batch in actual], [16, 16, 16, 1])
+        self.assertEqual([i for _, batch in actual for i in batch], cases)
+
+    def test_a_failed_session_stops_the_next_window(self):
+        seen = []
+        def fail(group):
+            seen.append(group[0])
+            if group[0] == diff.BATCH:
+                raise RuntimeError("refused")
+
+        with self.assertRaisesRegex(RuntimeError, "refused"):
+            list(diff._batches(list(range(64)), 2, fail))
+        self.assertEqual(sorted(seen), [0, diff.BATCH])
+
+    def test_invalid_job_counts_never_launch_the_compiler(self):
+        for count in (0, -1, 7, 2.5, True):
+            with self.assertRaisesRegex(ValueError, "sessions"):
+                list(diff._batches([1], count, self.fail))
 
 
 class ExtendedCases(unittest.TestCase):

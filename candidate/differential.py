@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Deterministic unsigned expression checks on the actual packaged compiler."""
 from __future__ import annotations
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
@@ -265,7 +266,22 @@ def session(kit, root, env, mode, cases, fault=False):
         return got
 
 
-def run(kit, root, out, *, count=ORIGINAL):
+def _batches(cases, jobs, compile_batch):
+    """Schedule independent sessions in bounded windows, keeping edit and report order."""
+    if type(jobs) is not int or not 1 <= jobs <= 6:
+        raise ValueError("use 1 to 6 compiler sessions")
+    groups = [cases[i:i+BATCH] for i in range(0, len(cases), BATCH)]
+    if jobs == 1:
+        for group in groups:
+            yield group, compile_batch(group)
+        return
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        for start in range(0, len(groups), jobs):
+            window = groups[start:start+jobs]
+            yield from zip(window, pool.map(compile_batch, window), strict=True)
+
+
+def run(kit, root, out, *, count=ORIGINAL, jobs=1):
     if count not in (ORIGINAL, EXPANDED):
         raise ValueError("unknown differential profile")
     env = clean_environment(root)
@@ -296,14 +312,14 @@ def run(kit, root, out, *, count=ORIGINAL):
         (out / f"correct-{mode}.rt").write_text(reduced.source())
         controls[mode] = dict(index=probe.index, before=len(probe.steps), after=len(reduced.steps),
                               expected=probe.expected_exit, observed=wrong)
-        for start in range(0, len(cases), BATCH):
-            group = cases[start:start+BATCH]
+        def compile_batch(group):
             try:
-                batch = session(kit, root, env, mode, group)
+                return session(kit, root, env, mode, group)
             except Exception:
                 for case in group:
                     (out / f"{mode}-{case.index}.rt").write_text(case.source())
                 raise
+        for group, batch in _batches(cases, jobs, compile_batch):
             for j, (case, (code, digest)) in enumerate(zip(group, batch, strict=True)):
                 if code != case.expected_exit:
                     history = group[:j] if mode == "incremental" else []

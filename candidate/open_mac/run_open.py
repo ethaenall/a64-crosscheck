@@ -29,7 +29,7 @@ def proof(work, repo, kit, spec):
     images = b.programs(repo, work, spec)
     extra = bitops.verify(kit / "rattle", work, spec)
     source = b.observations(images)
-    b.require(source == (b.HERE / "Compiled/Extracted.lean").read_text(),
+    b.require(source == b.reviewed_source(spec.get("images")),
               "image changed, inspect the Mach-O and prove the new words before running")
     b.mutation_checks(images, source)
     check.prove(work, "open", repo, source)
@@ -71,16 +71,20 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--jobs", type=int, choices=range(1, 7), default=1, help="parallel differential sessions")
+    parser.add_argument("--profile", choices=["preview", "integrated"], default="preview")
     parser.add_argument("--mode", choices=["proof", "differential", "all"], default="all")
     args = parser.parse_args()
     if sys.platform != "darwin" or platform.machine() != "arm64" or sys.version_info < (3, 11):
         parser.error("use native Python 3.11 or newer on Apple silicon")
     if any(k.startswith("DYLD_") for k in os.environ):
         parser.error("remove DYLD overrides")
-    spec = json.loads((ROOT / "preview.json").read_text())
+    spec = json.loads((ROOT / (args.profile + ".json")).read_text())
+    if args.profile == "integrated":
+        b.require(isinstance(spec.get("images"), dict), "missing integrated image pins")
     out = args.out.resolve()
     out.mkdir(parents=True)
-    report = dict(status="failed", phase="archive", mode=args.mode, macos=platform.mac_ver()[0],
+    report = dict(status="failed", phase="archive", mode=args.mode, profile=args.profile, jobs=args.jobs, macos=platform.mac_ver()[0],
                   cpu=subprocess.check_output(["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip(),
                   inputs=spec)
     try:
@@ -100,7 +104,7 @@ def main():
                 report["proof"] = proof(work, repo, kit, spec)
             if args.mode in ("differential", "all"):
                 report["phase"] = "differential"
-                report["differential"] = differential.run(kit, work, out, count=differential.EXPANDED)
+                report["differential"] = differential.run(kit, work, out, count=differential.EXPANDED, jobs=args.jobs)
         report.update(status="passed", phase="complete")
     finally:
         (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")

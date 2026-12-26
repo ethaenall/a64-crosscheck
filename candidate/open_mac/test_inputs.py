@@ -2,11 +2,12 @@
 """Boundary checks for emitted examples, without a compiler or a CPU requirement."""
 from dataclasses import replace
 from pathlib import Path
+import re
 import struct
 import unittest
 from unittest.mock import patch
 
-from build_cases import BASE, CASES, Image, extract, observations, replace_once
+from build_cases import BASE, CASES, Image, extract, observations, replace_once, reviewed_source
 from hardware.native import _pairs, _REVIEWED, exercise
 
 
@@ -17,6 +18,24 @@ def sample():
 
 
 class TestInputs(unittest.TestCase):
+    def test_other_build_may_only_replace_the_image_comments(self):
+        pins = {name: "0" * 64 for name, *_ in CASES}
+        old = reviewed_source().splitlines()
+        new = reviewed_source(pins).splitlines()
+        changed = [(x, y) for x, y in zip(old, new, strict=True) if x != y]
+        self.assertEqual(len(changed), len(pins))
+        for before, after in changed:
+            self.assertTrue(re.fullmatch(r"-- \w+ Mach-O SHA-256 [0-9a-f]{64}", before))
+            self.assertEqual(before[:-64] + "0" * 64, after)
+
+    def test_missing_or_malformed_image_hashes_fail_closed(self):
+        pins = {name: "0" * 64 for name, *_ in CASES}
+        for invalid in [{}, {**pins, "extra": "0" * 64},
+                        {**pins, "base": "0" * 64 + "\\nexample : True := trivial"},
+                        {**pins, "base": "0" * 63}, {**pins, "base": None}]:
+            with self.assertRaises(ValueError):
+                reviewed_source(invalid)
+
     def test_every_caller_exercised(self):
         pairs = list(_pairs())
         self.assertEqual(len(set(pairs)), 103175)

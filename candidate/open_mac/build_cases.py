@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -155,6 +156,22 @@ def programs(repo, work, spec):
 def literal(words):
     chunks = [", ".join(f"0x{w:08x}" for w in words[i:i+4]) for i in range(0, len(words), 4)]
     return "#[\n    " + ",\n    ".join(chunks) + "]"
+
+
+def reviewed_source(pins=None):
+    """Two exact builds share code. Only the whole-file digests in comments differ."""
+    text = (HERE / "Compiled/Extracted.lean").read_text(encoding="utf-8")
+    if pins is None:
+        return text
+    names = [case[0] for case in CASES]
+    require(isinstance(pins, dict) and set(pins) == set(names), "expected all reviewed image names")
+    for name in names:
+        value = pins[name]
+        require(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value), "invalid image pin")
+        prefix = f"-- {name} Mach-O SHA-256 "
+        text, count = re.subn("^" + re.escape(prefix) + "[0-9a-f]{64}$", prefix + value, text, flags=re.M)
+        require(count == 1, f"missing or duplicate pin for {name}")
+    return text
 
 
 def observations(images):

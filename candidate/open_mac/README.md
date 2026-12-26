@@ -1,6 +1,6 @@
 # Open Rattle on Apple silicon
 
-This local experiment checks the Open Rattle archive built from `396100ae2`, on top of [the program suite in #1290](https://github.com/openrattleorg/rattle/pull/1290). The preview revision lives in a private worktree. The public project has no obligation to ship it.
+This local experiment checks the Open Rattle archive built from `396100ae2`, on top of [the program suite in #1290](https://github.com/openrattleorg/rattle/pull/1290). The integrated build at `269ac698f` adds Darwin executable lookup and optimizer test changes. Both revisions are private previews.
 
 The compiler emits the distance function at `0x10000c77c` in the first executable. The overflow branch points 1,280 bytes back from the function entry. These addresses differ from those in the [Foundation experiment](../compiler/README.md). The [manifest](preview.json) binds the exact compiler, facade, archive, logic libraries, proof, model and bitwise executables. A different build requires reviewing those inputs again.
 
@@ -11,6 +11,10 @@ Use a trusted local copy of this repository, a checkout containing the exact pre
 ```sh
 python3 -B candidate/open_mac/run_open.py "$ARCHIVE" --repo "$OPEN" --out "$OUTPUT"
 ```
+
+For [the integrated build](integrated.json), add `--profile integrated`. The runner pins the new archive, compiler, library, theorem, bitwise images and all nine executable digests. The instruction words and linked addresses have to match the original Lean file exactly. Only the SHA-256 comments may differ. To test a future release, review its own artifacts and proof inputs first. An unrecognized archive fails before compilation.
+
+Use `--jobs 5` to run up to five independent compiler sessions at once. The default is one. Edits within an incremental session stay serial and the report keeps the same case order.
 
 Use `--mode proof` or `--mode differential` to run just one part. Each writes `report.json`. The differential check saves a row per run and the reduced controls. All extraction and compilation take place in temporary directories. Trust the source checkout and proof code you run. Hashes verify identity and signatures here are ad hoc.
 
