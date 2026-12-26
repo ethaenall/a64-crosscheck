@@ -49,8 +49,9 @@ class FirstRun(unittest.TestCase):
         self.assertIn("nothing was proved", p.stderr)
         self.assertIn(TOOL["PACKAGE"], (self.project / ".gitignore").read_text())
         command = shlex.split(p.stderr.split("Run again with ")[1].splitlines()[0])
-        self.assertEqual((self.work / command[0]).resolve(), self.launcher)
         self.assertEqual(len(command), 1)
+        # Apple's default TMPDIR may begin with /var, a symlink to /private/var.
+        self.assertTrue((self.work / command[0]).samefile(self.launcher))
         self.src.write_text("fn main() { let x: u32 = true; }\n")
         bad = self.command(*command, success=False)
         self.assertEqual(bad.stdout, "")
