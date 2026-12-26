@@ -13,6 +13,10 @@ license-files = ["LICENSE", "NOTICE"]
 authors = [{name = "Ethan (@ethaenall)"}]
 dependencies = []
 
+[project.urls]
+Repository = "https://github.com/ethaenall/a64-crosscheck"
+Issues = "https://github.com/ethaenall/a64-crosscheck/issues"
+
 [project.scripts]
 a64check = "a64check.__main__:main"
 

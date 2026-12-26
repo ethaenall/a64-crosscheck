@@ -1,0 +1,88 @@
+name: Crosscheck
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13"
+      - run: bash tools/test.sh
+      - name: Check the installed wheel outside the checkout
+        run: |
+          python3 -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/dist" .
+          python3 -m venv "$RUNNER_TEMP/env"
+          cd "$RUNNER_TEMP"
+          env/bin/python -m pip install --no-index dist/*.whl
+          env/bin/a64check replay
+
+  hardware:
+    name: Native ARM64 and Lean (${{ matrix.os }})
+    timeout-minutes: 35
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            lean: darwin_aarch64
+            sha: 88c45aad985b5d2a8d925fe10bd1296bd35f66f408480ab182d3facccd065a9d
+          - os: ubuntu-24.04-arm
+            lean: linux_aarch64
+            sha: f7353a8b2a8741c84558523e450556f9a1c45e3cafcf54399ce68c6a24c55f07
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13"
+      - name: Check hardware and native controls
+        run: |
+          python3 -c "import platform; assert platform.machine() in ('arm64','aarch64')"
+          python3 -m unittest discover -s tests
+          python3 -m a64check run --functions 32 --inputs 32 --record "$RUNNER_TEMP/live.json"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: rattle-foundation/rattle
+          ref: f71c807d4662ab55a117e197054af061da45f140
+          sparse-checkout: arm64-model
+          path: models/foundation
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: openrattleorg/rattle
+          ref: 84834120158b500e9003f7c1b0a5cff97b80c449
+          sparse-checkout: arm64-model
+          path: models/open
+          persist-credentials: false
+      - name: Check the Lean release before unpacking
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.lean }}
+          SHA: ${{ matrix.sha }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 \
+            "https://github.com/leanprover/lean4/releases/download/v4.33.1/lean-4.33.1-$PLATFORM.tar.zst" -o lean.tar.zst
+          echo "$SHA  lean.tar.zst" | shasum -a 256 -c -
+          mkdir lean
+          zstd -dc lean.tar.zst | tar -xf - -C lean --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Check native observations and both models
+        run: python3 proofs/verify.py --open models/open --foundation models/foundation --live --fresh --controls "$RUNNER_TEMP/live.json"
+      - name: Replay compiler output and negative controls
+        run: python3 -IBu candidate/replay.py models/foundation

@@ -21,7 +21,7 @@ The callee needs `X28 + 192 ≤ SP` in natural numbers, plus the model's address
 
 ## Reproduce locally
 
-Use trusted local copies of the [tested inputs](../results/compiler.md), an already bootstrapped Apple silicon port with all three final stages, native Python 3.9 or newer, Xcode Command Line Tools and Lean 4.33.1 on PATH. From the suite root run
+Use trusted local copies of the [tested inputs](../results/compiler.md), an already [bootstrapped Apple silicon port](https://github.com/rattle-foundation/rattle/blob/f7f6996d2b0b69cbd5a3ba40d6983a1372cc2473/rattle/bootstrap/macos/README.md) with all three final stages, native Python 3.9 or newer, Xcode Command Line Tools and Lean 4.33.1 on PATH. From the suite root run
 
 ```sh
 python3 -B -m unittest discover -s compiler/reader
@@ -39,4 +39,4 @@ The model paths can point to a checkout or its `arm64-model` directory. The driv
 
 The two proof systems check the same mathematical contract separately. The trusted build driver, file reader and comparison code connect them. There is no general proof that the Rattle compiler preserves every program, or that a physical CPU implements the Lean models. The concrete main runs begin at the compiled function, after the loader and startup code. No proof covers the runtime overflow handler, OS faults, pointer authentication, concurrency or timing. Guard failure means that the machine's comparison fails. Subtracting 192 from an SP below 192 could wrap. The native harness exercises valid frames only and substitutes a trap at the handler displacement.
 
-See the [local results](../results/compiler.md) and [credits](../NOTICE). Developed with Codex assistance.
+See the [local results](../results/compiler.md) and [credits](../NOTICE).

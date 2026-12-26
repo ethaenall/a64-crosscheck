@@ -4,6 +4,20 @@ Run a small AArch64 function on a processor, then give its linked instructions a
 
 A wrong return address can skip an addition and still give the right answer when the operand is zero. The instruction count catches that mistake. Run [the controls](tools/controls.py) to see this and five other failures.
 
+## Run it in a minute
+
+On Linux or macOS with Python 3.9 or newer, clone this repository or unpack a
+[source release](https://github.com/ethaenall/a64-crosscheck/releases). The Python CLI has no runtime dependencies.
+The proof projects and release tools live in the source tree.
+
+```sh
+git clone https://github.com/ethaenall/a64-crosscheck.git
+cd a64-crosscheck
+python3 -m venv .venv
+.venv/bin/python -m pip install .
+.venv/bin/a64check replay
+```
+
 ## Try the recording
 
 From this directory, with Python 3.9 or later, run
@@ -23,9 +37,22 @@ python3 -m a64check replay --model "$OPEN" --model "$FOUNDATION"
 
 A model path can also point directly to `arm64-model`. The driver copies Lean sources into a temporary build directory. It uses the project's `test/Crosscheck.lean` if present or the [bundled reader](a64check/Crosscheck.lean) otherwise. Neither checkout needs a patch. Identical A64 sources count as a duplicate even with different readers. Each reported source digest covers the model sources, toolchain pin and reader.
 
+## Check a compiler
+
+| Question | Start here |
+| --- | --- |
+| Does the processor agree with the models? | [Native capture](#capture-a-run) and [recorded results](results/README.md) |
+| Is the linked function correct for arbitrary inputs in the modeled state? | [Three functions from a Mac compiler](candidate/README.md) |
+| Can I replay the machine-code proofs without that compiler? | [Replay with a pinned Foundation model](candidate/README.md#replay-the-proofs) |
+| Did a new build change a generated program? | [Three build modes and automatic reduction](candidate/README.md#generated-programs) |
+| Will the archive install on a clean Mac? | [Install test, measurements and repeat runs](docs/releases.md) |
+| Which parts of the backend are covered? | [Encoding and execution results](results/backend.md) |
+
+The compiler checks cover specific instructions, functions and builds. The compiler, OS, and CPU remain outside any whole-system proof. This is an independent project by [Ethan](https://github.com/ethaenall). [Source credits](NOTICE) include the Rattle port and model authors.
+
 ## Capture a run
 
-Live capture needs little-endian ARM64 and a native C compiler. Tested on Apple Silicon with Xcode Command Line Tools. The Linux ARM64 path has not been exercised here.
+Live capture needs little-endian ARM64 and a native C compiler. The [original results](results/README.md) used an Apple M5 Pro with the Xcode Command Line Tools. The [CI workflow](.github/workflows/check.yml) requests both macOS and Linux ARM64 runners.
 
 ```sh
 python3 -m a64check run --model "$OPEN" --model "$FOUNDATION" \
@@ -66,7 +93,7 @@ The [proof guide](proofs/README.md) gives the exact theorem, the address assumpt
 
 ## Check code emitted by Rattle on Apple silicon
 
-The [compiler verification guide](compiler/README.md) follows a proved Rattle program into its signed Mach-O executable. A Lean theorem checks the linked distance function for all unsigned 64-bit input pairs. Nine concrete callers and a full-width native comparison exercise the result on hardware. [Local evidence](results/compiler.md)
+The earlier [compiler verification guide](compiler/README.md) follows a proved Rattle program into its signed Mach-O executable. A Lean theorem checks the linked distance function for all unsigned 64-bit input pairs. Nine concrete callers and a full-width native comparison exercise the result on hardware. [Local evidence](results/compiler.md)
 
 ## Check the ARM64 backend
 
@@ -80,16 +107,8 @@ python3 tools/controls.py "$OPEN/arm64-model"
 python3 tools/controls.py "$FOUNDATION/arm64-model"
 ```
 
-Native tests need ARM64. The adapter tests require `A64CHECK_ADAPTER` to point to a compiled reader. With the optional integration applied, run
+For every Python test directory, run `bash tools/test.sh` with Python 3.11 or newer and a C compiler. Live tests need ARM64. Six reader tests use `A64CHECK_ADAPTER` if you set it to a built reader. The controls build each model in a fresh folder and deliberately change six copies. Only the expected mismatch counts. A compiler error does not.
 
-```sh
-(cd "$OPEN/arm64-model" && lake build a64-crosscheck && python3 test/crosscheck.py)
-A64CHECK_ADAPTER="$OPEN/arm64-model/.lake/build/bin/a64-crosscheck" \
-  python3 -m unittest discover -s tests
-```
-
-Repeat with the Foundation checkout. Controls build a clean model and six deliberately changed copies in temporary directories. Each must produce the expected mismatch. Build errors do not count as detections. If model source changes prevent a precise substitution, update the control before relying on it.
+[How the checks fit together](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [What CI runs](.github/workflows/check.yml)
 
 [Local verification results](results/README.md) · [Attribution](NOTICE) · [Apache 2.0](LICENSE)
-
-Developed with AI assistance from Codex. This is an independent project by Ethan (@ethaenall).

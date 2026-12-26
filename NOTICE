@@ -25,14 +25,23 @@ add an unsigned distance program, both register-spill pairs, conditional
 branches, guards, concrete callers and a native full-width comparison.
 The Mac port is external. Its credits include xymoxy, bthnmrgz, Daniel
 Morris, noler-projects and ABOY-lm. Ethan integrated the Foundation
-port and developed this verification work with Codex assistance.
+port and developed this verification work.
 
 The backend proof adapts the encoding, constant selection, branch and
 fixup algorithms of arm64.rt, buf.rt, lib.rt and incremental.rt in the
 Foundation Mac port, revision f7f6996d2b0b69cbd5a3ba40d6983a1372cc2473.
 It adds AnTT contracts, Lean specifications, a MOVN execution extension,
 local test programs and two proposed changes to signed conversions.
-Ethan developed this verification work with Codex and agent assistance.
+The compiler fixtures, including the hash-pinned examples, and the
+verification code in this repository use Apache-2.0.
+
+The candidate verifier extends the compiler proof to Foundation commit
+f71c807d4662ab55a117e197054af061da45f140. The installation scripts in
+candidate/rattle_macos_{archive,cases}.py are also contributed in
+https://github.com/rattle-foundation/rattle/pull/610 by @ethaenall.
+The quarantine test follows AlxcBTW's request and exercises cargo-rattle's
+existing doctor check. The Lean installation steps in the CI workflow
+adapt Foundation's arm64-oracle.yml. No compiler or model is redistributed.
 
 Rattle
 Copyright 2026 Anthropic PBC
