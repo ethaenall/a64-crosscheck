@@ -2,6 +2,8 @@
 
 ## Install and measure
 
+Use the current source for archive checks. The v0.1.0 archive script could overlook an extra status sent with the last incremental reply, as [PrivacyOnion reported](https://github.com/rattle-foundation/rattle/pull/610#pullrequestreview-6512419414). The [regression test](../candidate/test_incremental_replies.py) sends both replies in one write. The wheel and the separate differential runner do not use this reader.
+
 Use a trusted Foundation Mac archive, the accompanying `.sha256`, and an independently recorded SHA-256 digest and 40-character source commit. Run these commands on native Apple silicon with macOS 15+, Xcode Command Line Tools and Python 3.11+. Set `ARCHIVE`, `SHA256` and `COMMIT` first. The test runs downloaded code. The checksum alone cannot identify the publisher.
 
 ```sh
@@ -10,7 +12,9 @@ python3 -EsB candidate/rattle_macos_archive.py "$ARCHIVE" \
 python3 -IB candidate/performance.py previous.json current.json
 ```
 
-The first command works without previous results. Use individual JSON timing reports for the second command. The compatibility matrix uses result directories instead. It checks each file and the build metadata, marks a disposable archive copy as quarantined, extracts with macOS tar and checks the packaged doctor response. It leaves the original download alone. A separate install builds and runs projects with a fresh home and a system-only PATH, handles a bad edit and tests recovery. Browser UI and Gatekeeper approval remain manual checks.
+The first command works without previous results. Use individual JSON timing reports for the second command. The compatibility matrix uses result directories instead.
+
+The archive verifier checks each file and the build metadata, marks a disposable archive copy as quarantined, extracts with macOS tar and checks the packaged doctor response. It leaves the original download alone. A separate install builds and runs projects with a fresh home and a system-only PATH, handles a bad edit and tests recovery. Browser UI and Gatekeeper approval remain manual checks.
 
 Use a quiet machine with the same OS, power settings and workload. Startup measures `rattle --version`. Compile time includes building the packaged example via `build.sh`. Discard the first run and keep every subsequent raw sample. The comparison recomputes medians and compares every later report against the first. It exits 1 if a median exceeds both a 50% increase and the noise allowance (20 ms startup or 500 ms compilation), or the absolute limit of 1 s or 60 s respectively. Malformed, duplicate or mismatched reports exit 2. Rerun a flagged build before attributing it to a code change.
 
