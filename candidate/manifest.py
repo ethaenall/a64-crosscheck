@@ -7,6 +7,7 @@ import re
 
 DEFAULT = "foundation-f71c807"
 PINS = {
+    "foundation-ci-e8d88ca": "3696a924c8079b7837ca96e887d3a3d9fde0d3bdbede58f92e0682e661822e53",
     DEFAULT: "2608fd2c3f31d4d4bca376938565f63f51a96f4480c095216a8ed5b6c166406a",
 }
 

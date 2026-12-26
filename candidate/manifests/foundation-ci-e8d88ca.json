@@ -1,0 +1,15 @@
+{
+  "and_words": "de996cb9b9c47e96f7c0760aa900e80741ccbb90270d18f6575c2dfe2e08f938",
+  "archive_sha256": "dd33a4d48be4ce84fcb428d9fac8b33ad4ba7918ebb6c83e4c760095dce067bb",
+  "commit": "e8d88ca476e8b497dffd9cf6fab66480d01f7b8d",
+  "compiler_sha256": "66ae623d8e1d592012e914d2ba4877d2b388e4dc3bc5ea306a2731b419c81b51",
+  "facade_sha256": "2b8dd1755dbd160479a3dd5e9bde44bc9db4d037873e15a8a7b0b60eeb177bac",
+  "files_checked": 1330,
+  "libraries": 42,
+  "logic_sha256": "7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985",
+  "model": "d6a126a08aa5a8a123f68f93ca77922b29f2cc985031eaff45770d4ab0d615a9",
+  "source_sha256": "0c846f2cbd060c5c32fd7465a77aca53efcbecd195ad933717ba31e65f946a93",
+  "theorem_sha256": "7e776170a007fecc34b24024b0b7a5a5903c41e85ec17bf6e02305f3f79fa8de",
+  "version": "0.1.0-ci",
+  "xor_words": "0aa95986ac379b42c5ab9c711f7d81f6fd6d1260df08ec8b4f229124f51ed36d"
+}

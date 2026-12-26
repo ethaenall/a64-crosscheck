@@ -30,6 +30,27 @@ class Review(unittest.TestCase):
         with self.assertRaises(ValueError):
             manifest.parse(json.dumps(data))
 
+    def test_hosted_summary_matches_the_reviewed_build(self):
+        path = Path(__file__).resolve().parents[1] / "results/foundation-ci-e8d88ca.json"
+        report = json.loads(path.read_bytes())
+        name = report["candidate"]
+        self.assertEqual(name, "foundation-ci-e8d88ca")
+        spec = manifest.read(name)
+        manifest.check_identity(report, spec)
+        self.assertEqual(report["manifest_sha256"], manifest.PINS[name])
+        self.assertEqual(report["proof"]["theorem_sha256"], spec["theorem_sha256"])
+
+    def test_ci_archive_has_its_own_proof_identity(self):
+        original = manifest.read("foundation-f71c807")
+        hosted = manifest.read("foundation-ci-e8d88ca")
+        # The kernel embeds the compiler build ID. The model and logic
+        # match, but the original theorem digest must not be reused.
+        self.assertEqual({key for key in original if original[key] != hosted[key]},
+                         {"commit", "archive_sha256", "compiler_sha256", "theorem_sha256"})
+        for report, spec in ((original, hosted), (hosted, original)):
+            with self.assertRaisesRegex(ValueError, "different candidate"):
+                manifest.check_identity(report, spec)
+
     def test_untrusted_inspection(self):
         with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.tar.gz"

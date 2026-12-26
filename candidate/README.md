@@ -2,6 +2,8 @@
 
 The reference build uses [Foundation f71c807](https://github.com/rattle-foundation/rattle/commit/f71c807d4662ab55a117e197054af061da45f140). The [manifest](manifests/foundation-f71c807.json) identifies the compiler, dynamic library, local package, example, proof inputs and model. You can replay the checked-in words after the original CI artifacts expire.
 
+For a complete Mac download, [verify the archive that Foundation CI built](../docs/hosted-archive.md). The second manifest pins its compiler and theorem separately.
+
 ## Replay the proofs
 
 Run from the repository root with Python 3.11 or newer and Lean 4.33.1 (including Lake and leanchecker) on your path. Use a trusted Foundation checkout at the revision above. The GitHub workflow uses the same model sources.

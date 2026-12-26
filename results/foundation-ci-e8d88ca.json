@@ -1,0 +1,202 @@
+{
+  "arch": "arm64",
+  "archive_sha256": "dd33a4d48be4ce84fcb428d9fac8b33ad4ba7918ebb6c83e4c760095dce067bb",
+  "candidate": "foundation-ci-e8d88ca",
+  "commit": "e8d88ca476e8b497dffd9cf6fab66480d01f7b8d",
+  "compiler_sha256": "66ae623d8e1d592012e914d2ba4877d2b388e4dc3bc5ea306a2731b419c81b51",
+  "cpu": "Apple M5 Pro",
+  "differential": {
+    "disagreements": 0,
+    "distinct_programs": 2048,
+    "edits_per_session": 15,
+    "incremental_sessions": 128,
+    "injected_controls": {
+      "baseline": {
+        "after": 2,
+        "before": 9,
+        "expected": 10,
+        "index": 9,
+        "observed": 201
+      },
+      "incremental": {
+        "after": 2,
+        "before": 9,
+        "expected": 10,
+        "index": 9,
+        "observed": 201
+      },
+      "optimized": {
+        "after": 2,
+        "before": 9,
+        "expected": 10,
+        "index": 9,
+        "observed": 201
+      }
+    },
+    "modes": [
+      "baseline",
+      "optimized",
+      "incremental"
+    ],
+    "native_runs": 6144,
+    "results_sha256": "58b69a67a5d7fa8eecb531d9c0fcc3295fb6a942245d38207084bc6b160b07a7",
+    "seed": 2790124719
+  },
+  "facade_sha256": "2b8dd1755dbd160479a3dd5e9bde44bc9db4d037873e15a8a7b0b60eeb177bac",
+  "files_checked": 1330,
+  "manifest_sha256": "3696a924c8079b7837ca96e887d3a3d9fde0d3bdbede58f92e0682e661822e53",
+  "mode": "all",
+  "phase": "complete",
+  "platform": "27.2",
+  "proof": {
+    "bit_flips_rejected": 1600,
+    "bitwise": {
+      "and_words": {
+        "callee_pc": "0x10000c7cc",
+        "sha256": "de996cb9b9c47e96f7c0760aa900e80741ccbb90270d18f6575c2dfe2e08f938",
+        "status": 1,
+        "words": 13
+      },
+      "xor_words": {
+        "callee_pc": "0x10000c7cc",
+        "sha256": "0aa95986ac379b42c5ab9c711f7d81f6fd6d1260df08ec8b4f229124f51ed36d",
+        "status": 42,
+        "words": 13
+      }
+    },
+    "direct_link_sha256": "7a2487637b11a14574b993c84da874c0713eb057d464bf76a8b751b5b595d359",
+    "fresh_replay": true,
+    "images": [
+      {
+        "a": "19",
+        "b": "61",
+        "callee_pc": "0x10000c7cc",
+        "callee_words": 26,
+        "caller_words": 24,
+        "name": "base",
+        "sha256": "7a2487637b11a14574b993c84da874c0713eb057d464bf76a8b751b5b595d359",
+        "status": 42
+      },
+      {
+        "a": "61",
+        "b": "19",
+        "callee_pc": "0x10000c7cc",
+        "callee_words": 26,
+        "caller_words": 24,
+        "name": "swapped",
+        "sha256": "974aa39ffdaa514435a3251ba80575e81b5762223777f4dc67ea4bab67564dea",
+        "status": 42
+      },
+      {
+        "a": "19",
+        "b": "19",
+        "callee_pc": "0x10000c7cc",
+        "callee_words": 26,
+        "caller_words": 24,
+        "name": "equal",
+        "sha256": "77ac80b65998a6fb10a7f605bce7e15c62a3b694541afd93d058150d95d86b82",
+        "status": 42
+      },
+      {
+        "a": "19",
+        "b": "61",
+        "callee_pc": "0x10000c7cc",
+        "callee_words": 26,
+        "caller_words": 24,
+        "name": "mismatch",
+        "sha256": "0519f21f75f52225be80a93289c483cd3a7c4435df9985687a4c41d46f38bd01",
+        "status": 1
+      },
+      {
+        "a": "0",
+        "b": "0",
+        "callee_pc": "0x10000c7cc",
+        "callee_words": 26,
+        "caller_words": 24,
+        "name": "zero",
+        "sha256": "082fa76ce22eb3d2b111816c952e475b6a3e2e0a3b9bfd414981e4d39990df55",
+        "status": 42
+      },
+      {
+        "a": "9223372036854775807",
+        "b": "9223372036854775808",
+        "callee_pc": "0x10000c7d8",
+        "callee_words": 26,
+        "caller_words": 27,
+        "name": "signLt",
+        "sha256": "60d3aeaad06dc6f77d67f526a6d8a34a9d81e8716c7c7318c2e70842386aefdc",
+        "status": 42
+      },
+      {
+        "a": "9223372036854775808",
+        "b": "9223372036854775807",
+        "callee_pc": "0x10000c7d8",
+        "callee_words": 26,
+        "caller_words": 27,
+        "name": "signGt",
+        "sha256": "de881f07ca2a8a0becc567b756ac6ab3421d48e0284dab9dc1e6bed7019eaf98",
+        "status": 42
+      },
+      {
+        "a": "0",
+        "b": "9223372036854775808",
+        "callee_pc": "0x10000c7cc",
+        "callee_words": 26,
+        "caller_words": 24,
+        "name": "wideLt",
+        "sha256": "7f288b1c85abb2552803ded5ed1785741ad1c3f469766f190aa60e9be939537a",
+        "status": 42
+      },
+      {
+        "a": "9223372036854775808",
+        "b": "0",
+        "callee_pc": "0x10000c7cc",
+        "callee_words": 26,
+        "caller_words": 24,
+        "name": "wideGt",
+        "sha256": "1e8f42f2e13a0d3f59b87a5935daab4f591c0cc7582ed9d44162e4945f76335d",
+        "status": 42
+      }
+    ],
+    "lean": "4.33.1",
+    "lean_negative_controls": 3,
+    "model": "d6a126a08aa5a8a123f68f93ca77922b29f2cc985031eaff45770d4ab0d615a9",
+    "native_full_width_calls": 103175,
+    "rejected_sources": 4,
+    "theorem_audits": [
+      "xor_correct",
+      "and_correct",
+      "linked_words",
+      "main_calls",
+      "distance_back",
+      "main_returns",
+      "call_loaded",
+      "main_guard",
+      "nested_guard",
+      "exact_fit",
+      "saved",
+      "restoredAbove",
+      "returned",
+      "untouched",
+      "outside",
+      "guard_equiv",
+      "guard_failure",
+      "distance_correct",
+      "linked_correct",
+      "run_base",
+      "run_swapped",
+      "run_equal",
+      "run_mismatch",
+      "run_zero",
+      "run_signLt",
+      "run_signGt",
+      "run_wideLt",
+      "run_wideGt"
+    ],
+    "theorem_sha256": "7e776170a007fecc34b24024b0b7a5a5903c41e85ec17bf6e02305f3f79fa8de"
+  },
+  "schema": 2,
+  "source_sha256": "0c846f2cbd060c5c32fd7465a77aca53efcbecd195ad933717ba31e65f946a93",
+  "status": "passed",
+  "version": "0.1.0-ci"
+}
