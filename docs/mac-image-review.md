@@ -10,11 +10,11 @@ The [new manifest](../candidate/manifests/foundation-ci-d3a2502.json) pins the c
 
 For the nine distance examples, only the SHA-256 comments vary in the generated Lean file. The verifier still compares the entire generated file against the reviewed template. A different instruction, address, call target or step count fails that comparison. AND and XOR keep separate image and instruction checks.
 
-Two clean proof builds produced identical theorem files for this compiler. The compiler UUID changed between releases, which affected the kernel build ID. The eleven AnTT module bodies in the base theorem matched the earlier build. The Lean proof covers the modeled functions. It does not cover external calls or the dynamic loader.
+Two clean proof builds produced identical theorem files for this compiler. The compiler UUID changed between builds, which affected the kernel build ID. The eleven AnTT module bodies in the base theorem matched the earlier build. The Lean proof covers the modeled functions. It does not cover external calls or the dynamic loader.
 
 ## One Apple silicon run
 
-On an Apple M5 Pro with macOS 27.2, [the complete run](../results/foundation-ci-d3a2502.json) matched the reference on 2,048 programs in each of three modes. The earlier archive and this one agreed on all 6,144 exit statuses. All 6,144 executable hashes changed. The eleven linked fixtures above are the only images in this comparison whose full instruction sections were checked for equality.
+On an Apple M5 Pro with macOS 27.2, [the complete run](../results/foundation-ci-d3a2502.json) matched the reference on 2,048 programs in each of three modes. Across 6,144 comparisons, the two builds always returned the same exit status and always produced different executable hashes. The eleven linked fixtures above are the only images in this comparison whose full instruction sections were checked for equality.
 
 * The proof check replayed nine Lean modules, audited 28 named theorems and rejected three false claims. A native copy of the distance function matched 103,175 full-width results.
 * The verifier rejected four incorrect source programs and 1,600 single-bit changes. In each mode it reduced a deliberately wrong program from nine operations to two.
