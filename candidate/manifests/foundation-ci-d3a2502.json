@@ -1,0 +1,26 @@
+{
+  "and_words": "6e174a89f56c0db3d8bf5722620ff111c48593ad7c92ae04ed5ad4d820db69c2",
+  "archive_sha256": "29f8a82a01b576d4654ecda9ee477f9de6b4b1e6a93f3cee9864fd5f323c6186",
+  "commit": "d3a25029edd15863c2752f4d1507cefebccf52a8",
+  "compiler_sha256": "9531457cfd50c9e88f771d75da6007baf0b529d9e7aaa3410fc180e7e6770ded",
+  "distance_images": {
+    "base": "d7095163ba762c5f4b7e98637bc01d51fc37c09bc5b51960c159e1c5464f96b9",
+    "equal": "76fe5a8cf6664aea69c1ca9e58092415ff21c6bfb3838bbd6d65a5ac567e720d",
+    "mismatch": "425094cdccfd3f74546e602d2b2cd1d7e37aeed12a1617286cb34d508b7b484c",
+    "signGt": "f3e3d01ef203e972d60e085e5544c64a9dd55803ed1826e32112b34708a84ff9",
+    "signLt": "3d3fb5d9723a4647d169dbd2b37bd5c70bbab95d889f25016390e0835fda220e",
+    "swapped": "e6c2982a6ba53012e2c5a8c72d0efe292b3689b30aeed626315ae8416549d1b8",
+    "wideGt": "b1d4a92c3c8d8eb445d83b661e02924bcadb5a83e400ba8440659a58647edbba",
+    "wideLt": "acbbd529e11d33a31be00e49f7671b33953bf01cbea781af51f47adc5ddbe465",
+    "zero": "84eb32ba10793ea6fc24d95c401c242f3e42cc12f20d63c55d33d5df16128160"
+  },
+  "facade_sha256": "2b8dd1755dbd160479a3dd5e9bde44bc9db4d037873e15a8a7b0b60eeb177bac",
+  "files_checked": 1330,
+  "libraries": 42,
+  "logic_sha256": "7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985",
+  "model": "d6a126a08aa5a8a123f68f93ca77922b29f2cc985031eaff45770d4ab0d615a9",
+  "source_sha256": "0c846f2cbd060c5c32fd7465a77aca53efcbecd195ad933717ba31e65f946a93",
+  "theorem_sha256": "0e813a7418b0e99599fca878a5ad0715a4b5660a2f171c55522f829304d63edd",
+  "version": "0.1.0-ci",
+  "xor_words": "e0d4e96d88c73460e84eb148e7c42896bcd80807dcf70c2f03a21e849df54933"
+}

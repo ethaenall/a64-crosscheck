@@ -12,6 +12,22 @@ import verify_candidate as gate
 import differential as diff
 import manifest
 
+# The first two reviewed archives emitted identical binaries for this corpus.
+# Each digest covers the concatenated, raw 32-byte image digests in mode and
+# case order. Whitespace and key ordering in reports are immaterial.
+ORIGINAL_IMAGES = {
+    256: "9bf5fcfc675f7344764fa2ddc6f9355ddfdd4bdf9e2c37513e3b7d6c74117dc1",
+    2048: "51966cbeac6655cc9d1c13fc432d4a44308cd8e71a78f7caf6d8f5c85859baa3",
+}
+IMAGE_PINS = {
+    "foundation-f71c807": ORIGINAL_IMAGES,
+    "foundation-ci-e8d88ca": ORIGINAL_IMAGES,
+    "foundation-ci-d3a2502": {
+        256: "2e883703079d894130d2a934c5f9e60044b786d1927472d228e4ea6602516ee9",
+        2048: "173910ceabec59f61a460210d7c25c86a2b6e57716cb51b65c50661c9d62b3ba",
+    },
+}
+
 
 def require(ok, message):
     if not ok:
@@ -50,17 +66,17 @@ def validate(folder):
             and proof["lean_negative_controls"] == 3 and proof["native_full_width_calls"] == 103175
             and proof["bit_flips_rejected"] == 1600 and proof["rejected_sources"] == 4,
             "incomplete proof or native checks")
-    pin = (gate.b.HERE / 'Compiled/Extracted.lean').read_text()
+    pin = manifest.distance_source(spec)
     expected = re.findall(r'-- (\w+) Mach-O SHA-256 ([0-9a-f]{64})', pin)
     require(expected == [(image['name'], image['sha256']) for image in proof['images']]
             and len(expected) == len(gate.b.CASES) and proof['direct_link_sha256'] == expected[0][1],
             "wrong executable or missing case")
-    for image, (name, a, b, compare) in zip(proof['images'], gate.b.CASES, strict=True):
-        long_caller = name in ("signLt", "signGt")
+    for image, (case_name, a, b, compare) in zip(proof['images'], gate.b.CASES, strict=True):
+        long_caller = case_name in ("signLt", "signGt")
         require((image["caller_words"], image["callee_pc"]) ==
                 ((27, "0x10000c7d8") if long_caller else (24, "0x10000c7cc")), "wrong caller or target")
         require(type(image["status"]) is int and (image['name'], image['a'], image['b'], image['status'], image['callee_words']) ==
-                (name, str(a), str(b), 42 if abs(a-b) == compare else 1, 26), "wrong case")
+                (case_name, str(a), str(b), 42 if abs(a-b) == compare else 1, 26), "wrong case")
     report = result['differential']
     data = (folder / 'differential.json').read_bytes()
     require(sha256(data).hexdigest() == report['results_sha256'], "mismatched differential digest")
@@ -87,6 +103,8 @@ def validate(folder):
                     and row["status"] == row["expected_status"] == c.expected_exit
                     and row["source_sha256"] == sha256(c.source().encode()).hexdigest()
                     and re.fullmatch('[0-9a-f]{64}', row["binary_sha256"]), "wrong case or result")
+    images = sha256(b"".join(bytes.fromhex(row["binary_sha256"]) for row in rows)).hexdigest()
+    require(IMAGE_PINS.get(name, {}).get(count) == images, "unreviewed differential results")
     if legacy:
         require(sha256(raw).hexdigest() == "9d9d267f12a73f947ead7023e8bdfec7330290dfe5aa4dff714929f25ad28a16",
                 "unknown legacy report")

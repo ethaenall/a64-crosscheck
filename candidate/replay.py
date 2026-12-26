@@ -13,12 +13,13 @@ from verify_candidate import b, check, manifest
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path, help="pinned Foundation checkout or arm64-model directory")
+    parser.add_argument("--candidate", choices=sorted(manifest.PINS), default=manifest.DEFAULT)
     args = parser.parse_args()
-    spec = manifest.read()
+    spec = manifest.read(args.candidate)
     b.require(check.MODELS["foundation"] == spec["model"], "unexpected model")
     with tempfile.TemporaryDirectory() as folder:
         check.prove(Path(folder), "foundation", args.model.resolve(),
-                    (b.HERE / "Compiled/Extracted.lean").read_text())
+                    manifest.distance_source(spec))
 
 
 if __name__ == "__main__":

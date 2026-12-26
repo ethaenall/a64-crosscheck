@@ -30,6 +30,10 @@ Use a quiet machine with the same OS, power settings and workload. Startup measu
 3. Add a separate JSON file under [manifests](../candidate/manifests) and its SHA-256 entry in [PINS](../candidate/manifest.py). Keep the previous file. If the code changed, preserve the old replay at its release tag. A manifest alone cannot authorize different proof inputs.
 4. Run the Python tests and full candidate check with `--candidate NAME`. Check the negative controls, inspect the reduction, and have another reviewer compare the raw evidence. Never relabel a partial check as a release result.
 
+For an example of a change outside the instruction sections, see [two Mac builds](mac-image-review.md). If a signed file changes, review and pin the whole image even when the code words match. Only the image comments in the generated distance proof can vary by manifest.
+
+The matrix checks the binary digests against a reviewed list in [matrix.py](../candidate/matrix.py). For each profile, concatenate the raw 32-byte SHA-256 values in mode order, then case order within each mode. Hash that byte string with SHA-256. Compare the shorter profile with the first 256 cases of each mode in the expanded run. A new combination needs an independent review before it can appear in the matrix. A report’s own checksum cannot authorize its binaries.
+
 ## Independent hardware runs
 
 Use the same archive, source revision, suite commit, program count and native Python on each machine. Keep `report.json` and `differential.json` together in a new folder per run. Run `python3 -IB candidate/matrix.py first second` to compare reports. It rejects inconsistent inputs and deduplicates identical reports. It cannot authenticate hardware or the person submitting a file. Record the tester's public handle with permission when reviewing their evidence. Leave unknown machines untested.
