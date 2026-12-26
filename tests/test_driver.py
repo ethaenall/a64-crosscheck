@@ -3,6 +3,9 @@
 import contextlib
 import io
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -134,6 +137,24 @@ class ModelTests(unittest.TestCase):
 
 
 class DriverTests(unittest.TestCase):
+    def test_ascii_terminal_finishes_the_report(self):
+        done = subprocess.run([sys.executable, "-m", "a64check", "replay"],
+                              env=dict(os.environ, PYTHONIOENCODING="ascii"),
+                              capture_output=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("1,024 cases", done.stdout.decode("ascii"))
+        self.assertEqual(done.stderr, b"")
+
+    def test_version_and_schedule_are_identifiable_without_a_checkout(self):
+        version = subprocess.check_output(
+            [sys.executable, "-m", "a64check", "--version"], text=True, timeout=30).strip()
+        status, out, err = invoke("replay", "--json")
+        self.assertEqual((status, err), (0, ""))
+        report = json.loads(out)
+        self.assertEqual(version, "a64check " + report["version"])
+        self.assertEqual(report["inputs"], 32)
+        self.assertEqual(report["cases"], report["inputs"] * report["functions"])
+
     def test_replay_performs_no_native_execution(self):
         with patch.object(corpus.native, "observe", side_effect=AssertionError):
             status, out, err = invoke("replay", "--json")

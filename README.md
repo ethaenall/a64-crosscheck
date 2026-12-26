@@ -15,8 +15,11 @@ git clone https://github.com/ethaenall/a64-crosscheck.git
 cd a64-crosscheck
 python3 -m venv .venv
 .venv/bin/python -m pip install .
+.venv/bin/a64check --version
 .venv/bin/a64check replay
 ```
+
+Expect 32 functions and 1,024 cases. Replay checks the included recording against Python. To run the same cases on an ARM64 processor, use `.venv/bin/a64check run --functions 32 --inputs 32`. Add `--json` to record the version, schedule and corpus digest.
 
 ## Try the recording
 
@@ -98,6 +101,10 @@ The earlier [compiler verification guide](compiler/README.md) follows a proved R
 ## Check the ARM64 backend
 
 The [backend guide](backend/README.md) covers the 119 instruction encoders, five fixed words and a smaller set of execution and linker proofs. It includes two proposed fixes for signed conversions in checked Rattle code. The [results](results/backend.md) distinguish the formal claims from assembler, interpreter and hardware tests.
+
+## Cite a result
+
+Use the [citation for this release](CITATION.cff). When you report a comparison, include the compiler digest, model revision, seed and CPU so someone else can repeat it. The [hosted archive example](docs/hosted-archive.md) shows how to identify the exact build.
 
 ## Development checks
 

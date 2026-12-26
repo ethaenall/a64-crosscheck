@@ -1,17 +1,16 @@
 cff-version: 1.2.0
-message: "If you use A64 Crosscheck, cite the version you ran. This citation describes the 0.1.0 release."
+message: "If you use A64 Crosscheck, cite the version you ran. This citation describes the 0.1.1 release."
 type: software
 title: "A64 Crosscheck"
 authors:
   - family-names: Birchenall
     given-names: Ethan
     website: "https://github.com/ethaenall"
-version: "0.1.0"
+version: "0.1.1"
 date-released: 2026-12-26
-commit: "f129aa7a1f51e968fbae4ca7dfbbd17ad068f4e6"
 license: Apache-2.0
 repository-code: "https://github.com/ethaenall/a64-crosscheck"
-url: "https://github.com/ethaenall/a64-crosscheck/releases/tag/v0.1.0"
+url: "https://github.com/ethaenall/a64-crosscheck/releases/tag/v0.1.1"
 abstract: >-
   A64 Crosscheck compares the behavior of selected AArch64 functions on
   native hardware, in a Python reference implementation and in the Lean
