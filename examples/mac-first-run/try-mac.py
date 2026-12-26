@@ -13,11 +13,19 @@ import subprocess
 import sys
 import tempfile
 
-# Foundation #610, test merge e8d88ca476e8b497dffd9cf6fab66480d01f7b8d.
-RUN = "51897720755"
+RUN = "51918299342"
 PACKAGE = "rattle-aarch64-macos"
-ARCHIVE = "dd33a4d48be4ce84fcb428d9fac8b33ad4ba7918ebb6c83e4c760095dce067bb"
-SUMS = "d2f0c63b641771c435c64d57e645007fc30393654d4192f9bb26da973350d1c8"
+TARBALL = PACKAGE + ".tar.gz"
+# Reviewed tarball SHA-256 -> (Foundation run, SHA-256 of the inner SHA256SUMS).
+PINS = {
+    # Mac branch d3a25029, artifact 17900728824.
+    "29f8a82a01b576d4654ecda9ee477f9de6b4b1e6a93f3cee9864fd5f323c6186": (
+        "51918299342", "024b1f6c1df867a59023958db84846d1a179e89770303f90e108be4c9c3f04b6"),
+    # Earlier #610 test merge e8d88ca4, available from a saved archive.
+    "dd33a4d48be4ce84fcb428d9fac8b33ad4ba7918ebb6c83e4c760095dce067bb": (
+        "51897720755", "d2f0c63b641771c435c64d57e645007fc30393654d4192f9bb26da973350d1c8"),
+}
+PROJECT_SUMS = None
 SYSTEM = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"}
 SCRIPT = Path(__file__).resolve()
 
@@ -35,33 +43,49 @@ def check_path(root):
         sys.exit("The compiler treats commas and = as separators. Use a project path without either.")
 
 
-def install(archive, root):
+def install(archive, root, *, downloaded=False):
     if not archive.is_file():
-        sys.exit(f"Expected the original {PACKAGE}.tar.gz at {archive}")
+        sys.exit(f"Expected the original {TARBALL} at {archive}")
     check_quarantine(archive)
     with archive.open("rb") as source:
-        data = source.read(41_171_941 + 1)  # Cap reads at the pinned size plus one.
-    if hashlib.sha256(data).hexdigest() != ARCHIVE:
-        sys.exit(f"Archive SHA-256 mismatch. Only Foundation run {RUN} is supported.")
+        data = source.read(41_174_491 + 1)  # Largest reviewed tarball plus one.
+    pin = PINS.get(hashlib.sha256(data).hexdigest())
+    if downloaded and (not pin or pin[0] != RUN):
+        sys.exit(f"Archive SHA-256 mismatch. Expected Foundation run {RUN}.")
+    if not pin:
+        sys.exit("Archive SHA-256 mismatch. Use an original tarball from a reviewed Foundation run.")
+    run, sums = pin
+    # Bind the project to this one checksum list, independently of the installed
+    # package and the optional backup. No paths or archive metadata enter the script.
+    template = SCRIPT.read_text(encoding="utf-8")
+    marker = "\nPROJECT_SUMS = None\n"
+    if template.count(marker) != 1:
+        sys.exit("Use the original try-mac.py to create a project.")
     root.mkdir(mode=0o700)
-    # Extract exactly the verified bytes. This pinned tar contains only directories and files.
+    (root / ".gitignore").write_text(f"/{PACKAGE}/\n/{TARBALL}\n/target/\n/.build-*/\n")
+    print(f"Verified Foundation run {run}.", file=sys.stderr)
+    if downloaded:
+        backup = root / TARBALL
+        with os.fdopen(os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as saved:
+            saved.write(data)
+        print(f"Saved for offline setup at {backup}", file=sys.stderr, flush=True)
+    # Extract exactly the verified bytes. Both reviewed tarballs contain only directories and files.
     subprocess.run(["/usr/bin/tar", "-xzf", "-"], input=data, cwd=root, env=SYSTEM, check=True)
     (root / "src").mkdir()
     (root / "src/main.rt").write_bytes((root / PACKAGE / "hello.rt").read_bytes())
     (root / "Rattle.json").write_text(
         '{"name":"demo","version":"0.1.0","crates":{"demo":{"path":".","deps":["std"]}}}\n'
     )
-    (root / ".gitignore").write_text(f"/{PACKAGE}/\n/target/\n/.build-*/\n")
-    # A copy keeps the launcher independent of the original script and current directory.
     launcher = root / "run"
-    launcher.write_bytes(SCRIPT.read_bytes())
+    launcher.write_text(template.replace(marker, f"\nPROJECT_SUMS = {sums!r}\n"), encoding="utf-8")
     launcher.chmod(0o700)
+    return sums
 
 
-def launch(root):
+def launch(root, sums):
     package = root / PACKAGE
     check_quarantine(package, package / "build.sh", package / "rattle", package / "libantt_facade.dylib")
-    if hashlib.sha256((package / "SHA256SUMS").read_bytes()).hexdigest() != SUMS:
+    if hashlib.sha256((package / "SHA256SUMS").read_bytes()).hexdigest() != sums:
         sys.exit("The package checksum list changed. Use a fresh project.")
     subprocess.run(["/usr/bin/shasum", "-a", "256", "-cq", "SHA256SUMS"],
                    cwd=package, env=SYSTEM, check=True)
@@ -82,14 +106,14 @@ def main():
     if sys.platform != "darwin" or platform.machine() != "arm64" or int(platform.mac_ver()[0].split(".")[0]) < 15:
         sys.exit("Use a native Apple silicon Terminal on macOS 15 or later.")
     check_quarantine(SCRIPT)
-    if SCRIPT.name == "run":
+    if PROJECT_SUMS is not None:
         if len(sys.argv) != 1:
             sys.exit("Usage: ./run")
         check_path(SCRIPT.parent)
-        return launch(SCRIPT.parent)
+        return launch(SCRIPT.parent, PROJECT_SUMS)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", nargs="?", type=Path, help=f"original {PACKAGE}.tar.gz")
-    parser.add_argument("--download", action="store_true", help=f"get Foundation CI run {RUN} with gh")
+    parser.add_argument("archive", nargs="?", type=Path, help=f"saved {TARBALL} from run {RUN} or 51897720755")
+    parser.add_argument("--download", action="store_true", help=f"get Foundation run {RUN} with gh and keep the tarball")
     parser.add_argument("--into", type=Path, default=Path("rattle-demo"), help="new folder")
     args = parser.parse_args()
     if args.download == bool(args.archive):
@@ -102,19 +126,19 @@ def main():
         gh = shutil.which("gh")
         if not gh:
             sys.exit("Download requires GitHub CLI. You can also pass a local .tar.gz instead.")
-        print(f"Downloading the experimental Mac compiler from Foundation run {RUN}…", flush=True)
+        print(f"Downloading the experimental Mac compiler from Foundation run {RUN}…", file=sys.stderr, flush=True)
         with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
             # gh needs its own credentials. The compiler only receives the clean environment above.
             subprocess.run([Path(gh).absolute(), "run", "download", RUN, "--repo",
                             "github.com/rattle-foundation/rattle", "--name", PACKAGE, "--dir", tmp],
                            cwd=tmp, env=dict(os.environ, TMPDIR=tmp, PWD=tmp), check=True)
-            install(Path(tmp) / (PACKAGE + ".tar.gz"), root)
+            sums = install(Path(tmp) / TARBALL, root, downloaded=True)
     else:
-        install(args.archive.absolute(), root)
+        sums = install(args.archive.absolute(), root)
     folder = str(args.into) if args.into.is_absolute() else "./" + str(args.into)
     print(f"Edit {args.into / 'src/main.rt'}", file=sys.stderr)
     print(f"Run again with {shlex.quote(folder + '/run')}", file=sys.stderr, flush=True)
-    launch(root)
+    launch(root, sums)
 
 
 if __name__ == "__main__":

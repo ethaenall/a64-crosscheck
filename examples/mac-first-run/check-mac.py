@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: Apache-2.0
-"""Exercise the actual compiler in a temporary project. Supply the pinned .tar.gz."""
+"""Run offline with one or both reviewed tarballs. Supply both for all checks."""
+import hashlib
 import os
 from pathlib import Path
 import runpy
@@ -15,7 +16,16 @@ import unittest
 
 SCRIPT = Path(__file__).with_name("try-mac.py").resolve()
 TOOL = runpy.run_path(str(SCRIPT))
-ARCHIVE = Path(sys.argv.pop(1)).absolute() if len(sys.argv) > 1 else None
+ARCHIVES = {}
+while len(sys.argv) > 1 and Path(sys.argv[1]).is_file():
+    archive = Path(sys.argv.pop(1)).absolute()
+    pin = TOOL["PINS"].get(hashlib.sha256(archive.read_bytes()).hexdigest())
+    if not pin or pin[0] in ARCHIVES:
+        sys.exit("Supply one original tarball per reviewed run.")
+    ARCHIVES[pin[0]] = archive
+CURRENT = ARCHIVES.get("51918299342")
+EARLIER = ARCHIVES.get("51897720755")
+ARCHIVE = CURRENT or EARLIER
 HELLO = "Hello from Rattle on macOS\n"
 
 
@@ -32,8 +42,10 @@ class FirstRun(unittest.TestCase):
         self.src = self.project / "src/main.rt"
         self.tools = self.project / "rattle-aarch64-macos"
 
-    def command(self, *args, success=True):
+    def command(self, *args, success=True, extra_env=None):
         env = dict(TOOL["SYSTEM"], HOME=str(self.home), TMPDIR=str(self.work))
+        if extra_env:
+            env.update(extra_env)
         p = subprocess.run(args, cwd=self.work, env=env, capture_output=True,
                            text=True, timeout=120)
         self.assertEqual(p.returncode == 0, success, p.stderr)
@@ -46,6 +58,7 @@ class FirstRun(unittest.TestCase):
     def test_edit_failure_and_recovery(self):
         p = self.start()
         self.assertTrue(p.stdout.startswith(HELLO))
+        self.assertFalse((self.project / TOOL["TARBALL"]).exists())
         self.assertIn("nothing was proved", p.stderr)
         self.assertIn(TOOL["PACKAGE"], (self.project / ".gitignore").read_text())
         command = shlex.split(p.stderr.split("Run again with ")[1].splitlines()[0])
@@ -104,6 +117,73 @@ exit 42
         self.assertEqual(set(self.work.iterdir()), {self.home, gh})
         self.assertEqual(list(self.home.iterdir()), [])
 
+    def download(self, archive, success=True):
+        # Never contact GitHub. This stand-in requires the exact upstream run
+        # and refuses a second request, including a fallback to another build.
+        gh = self.work / "gh"
+        gh.write_text("""#!/bin/sh
+set -euC
+test "$#" = 9
+test "$1 $2 $3" = "run download 51918299342"
+test "$4 $5" = "--repo github.com/rattle-foundation/rattle"
+test "$6 $7" = "--name rattle-aarch64-macos"
+test "$8" = "--dir"
+test "$9" -ef "$TMPDIR"
+test "$PWD" -ef "$TMPDIR"
+: > "$HOME/request"
+/bin/cp "$FIXTURE" "$9/rattle-aarch64-macos.tar.gz"
+""")
+        gh.chmod(0o700)
+        result = self.command(SCRIPT, "--download", "--into", self.project.name,
+                              extra_env={"PATH": str(self.work), "FIXTURE": str(archive)}, success=success)
+        self.assertTrue((self.home / "request").is_file())
+        return result
+
+    @unittest.skipUnless(CURRENT, "supply the Mac branch archive")
+    def test_download_saves_verified_bytes_for_offline_install(self):
+        result = self.download(CURRENT)
+        self.assertEqual(result.stdout, HELLO)
+        saved = self.project / "rattle-aarch64-macos.tar.gz"
+        self.assertIn("Saved for offline setup", result.stderr)
+        self.assertEqual(self.project.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
+        self.assertIn("/" + saved.name, (self.project / ".gitignore").read_text().splitlines())
+        self.assertEqual(saved.read_bytes(), CURRENT.read_bytes())
+        self.assertEqual(set(self.work.iterdir()), {self.home, self.work / "gh", self.project})
+        offline = self.work / "offline"
+        self.assertEqual(self.command(SCRIPT, saved, "--into", offline).stdout, HELLO)
+        self.assertFalse((offline / saved.name).exists())
+        saved.unlink()
+        self.assertEqual(self.command(self.launcher).stdout, HELLO)
+
+    @unittest.skipUnless(EARLIER, "supply the earlier #610 archive")
+    def test_download_rejects_even_the_trusted_previous_archive(self):
+        result = self.download(EARLIER, success=False)
+        self.assertIn("Expected Foundation run 51918299342", result.stderr)
+        self.assertEqual(set(self.work.iterdir()), {self.home, self.work / "gh"})
+
+    @unittest.skipUnless(CURRENT and EARLIER, "supply both archives")
+    def test_both_offline_installs_reject_package_swaps(self):
+        self.assertIn("Verified Foundation run 51918299342", self.start(CURRENT).stderr)
+        other = self.work / "earlier"
+        result = self.command(SCRIPT, EARLIER, "--into", other)
+        self.assertEqual(result.stdout, HELLO)
+        self.assertIn("Verified Foundation run 51897720755", result.stderr)
+        old_tools = other / self.tools.name
+        original = self.work / "original"
+        (self.tools / "rattle").rename(original)
+        shutil.copyfile(old_tools / "rattle", self.tools / "rattle")
+        failed = self.command(self.launcher, success=False)
+        self.assertIn("rattle: FAILED", failed.stdout + failed.stderr)
+        original.replace(self.tools / "rattle")
+        self.tools.rename(original)
+        old_tools.rename(self.tools)
+        original.rename(old_tools)
+        for run in (self.launcher, other / "run"):
+            failed = self.command(run, success=False)
+            self.assertIn("checksum list changed", failed.stderr)
+            self.assertNotIn("nothing was proved", failed.stderr)
+
     def test_refuse_existing_directory_and_dangling_symlink(self):
         self.project.mkdir()
         self.src.parent.mkdir()
@@ -131,6 +211,14 @@ exit 42
     def test_bad_archive(self):
         altered = self.work / ARCHIVE.name
         altered.write_bytes(b"unapproved build")
+        self.assertIn("SHA-256 mismatch", self.start(altered, success=False).stderr)
+        self.assertFalse(self.project.exists())
+
+    def test_appended_bytes_are_rejected(self):
+        altered = self.work / ARCHIVE.name
+        shutil.copyfile(ARCHIVE, altered)
+        with altered.open("ab") as stream:
+            stream.write(b"x")
         self.assertIn("SHA-256 mismatch", self.start(altered, success=False).stderr)
         self.assertFalse(self.project.exists())
 
@@ -162,7 +250,8 @@ exit 42
                 observed.append((Path(args[0]).name, args[3]))
 
         sys.addaudithook(audit)
-        TOOL["launch"](self.project)
+        installed = runpy.run_path(str(self.launcher))
+        installed["launch"](self.project, installed["PROJECT_SUMS"])
         for executable in ("build.sh", "hello"):
             matching = [env for name, env in observed if name == executable]
             self.assertEqual(len(matching), 1)
