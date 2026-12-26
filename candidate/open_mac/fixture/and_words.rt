@@ -1,0 +1,4 @@
+fn and_words(a: u64, b: u64) -> u64 { a & b }
+fn main() -> u8 {
+    if and_words(63, 21) == 42 { 42 } else { 1 }
+}
