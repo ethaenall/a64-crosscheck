@@ -99,3 +99,6 @@ jobs:
         run: python3 proofs/verify.py --open models/open-aligned --live --fresh --controls "$RUNNER_TEMP/live.json"
       - name: Replay compiler output and negative controls
         run: python3 -IBu candidate/replay.py models/foundation
+      - name: Replay the earlier linked distance function on both pinned models
+        if: runner.os == 'Linux'
+        run: python3 -IBu compiler/check.py --replay --open models/open --foundation models/foundation

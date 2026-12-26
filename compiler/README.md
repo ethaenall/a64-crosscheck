@@ -19,6 +19,16 @@ The natural-number contract is `(a − b) + (b − a)`, where subtraction stops 
 
 The callee needs `X28 + 192 ≤ SP` in natural numbers, plus the model's address bounds. It restores SP, returns to the incoming link, preserves every general register except X0, X1 and X9, and leaves memory outside `[SP − 56, SP)` unchanged. [Stack.lean](Compiled/Stack.lean) covers the frame pointer, link and two register-pair spills. Both models share decoder code. [Foundation](foundation/Pair.lean) models individual bytes. [Open Rattle](open/Pair.lean) models words and address tags, with SP and the return address below 2⁵⁵ for this proof.
 
+## Replay the archived instructions
+
+With trusted checkouts of the [pinned models](../results/compiler.md), Python 3.11+ and Lean 4.33.1, run this from the suite root on macOS or Linux.
+
+```sh
+python3 -IBu compiler/check.py --replay --open "$OPEN" --foundation "$FOUNDATION"
+```
+
+This rebuilds the proofs of the recorded words in both models. It checks 25 theorem dependencies per model and requires Lean to reject a wrong instruction, status and step count. These frame proofs require no stack alignment hypothesis. Newer Open Rattle memory rules are covered separately for [mixed calls](../proofs/README.md). Replay does not build or run a new Rattle program.
+
 ## Reproduce locally
 
 Use trusted local copies of the [tested inputs](../results/compiler.md), an already [bootstrapped Apple silicon port](https://github.com/rattle-foundation/rattle/blob/f7f6996d2b0b69cbd5a3ba40d6983a1372cc2473/rattle/bootstrap/macos/README.md) with all three final stages, native Python 3.9 or newer, Xcode Command Line Tools and Lean 4.33.1 on PATH. From the suite root run
