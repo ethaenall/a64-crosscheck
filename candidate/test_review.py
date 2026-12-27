@@ -144,6 +144,14 @@ class Trend(unittest.TestCase):
         self.second["commands"] = self.commands(self.second)
         self.assertTrue(self.compare()["runs"][1]["compile"]["regression"])
 
+    def test_extra_machine_fields_stay_out_of_the_trend(self):
+        expected = dict(self.first["machine"])
+        for report in (self.first, self.second):
+            report["machine"]["hostname"] = "private-host"
+        result = self.compare()
+        self.assertEqual(result["machine"], expected)
+        self.assertNotIn("private-host", json.dumps(result))
+
     def test_incompatible_machine(self):
         self.second["machine"]["cpu"] = "Apple M2"
         with self.assertRaisesRegex(ValueError, "must match"):

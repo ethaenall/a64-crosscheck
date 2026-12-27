@@ -51,7 +51,8 @@ def summarize(paths):
                                limit_ms=limit, regression=median > limit)
         runs.append(row)
     failed = any(r[key]["regression"] for r in runs for key in archive.BUDGETS)
-    return dict(machine=baseline["machine"], runs=runs, regression=failed)
+    machine = {key: baseline["machine"][key] for key in ("arch", "cpu", "macos")}
+    return dict(machine=machine, runs=runs, regression=failed)
 
 
 if __name__ == "__main__":
