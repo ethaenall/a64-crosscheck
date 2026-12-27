@@ -55,12 +55,14 @@ class Preview(unittest.TestCase):
         stream = io.StringIO()
         with patch.dict(os.environ, env or {}, clear=True), patch.object(sys, "platform", "darwin"), \
                 patch.object(preview.platform, "machine", return_value="arm64"), \
+                patch.object(preview, "package_identity", return_value=self.identity) as inspect, \
                 patch.object(preview.archive, "verify", side_effect=install) as verify, \
                 patch.object(preview.target, "check", return_value=self.target) as target, \
                 contextlib.redirect_stdout(stream):
             self.assertEqual(preview.main(args), code)
         self.assertNotIn(str(self.root), stream.getvalue())
         self.assertNotIn("private", stream.getvalue())
+        self.inspections = inspect.call_count
         self.installs, self.targets = verify.call_count, target.call_count
         if self.targets:
             target.assert_called_once_with(self.kit, "d" * 64, "a" * 40)
@@ -86,6 +88,7 @@ class Preview(unittest.TestCase):
         result = self.exercise(0, compare=False)
         self.assertNotIn("matches_reference", result["install"])
         self.assertNotIn("reference_sha256", result)
+        self.assertEqual(self.inspections, 0)
         self.assertEqual((self.installs, self.targets), (1, 1))
 
     def test_green_install_does_not_hide_linux_target(self):
@@ -126,6 +129,24 @@ class Preview(unittest.TestCase):
         self.assertEqual(self.exercise(2)["phase"], "reference")
         self.assertEqual(self.installs, 0)
 
+    def test_well_formed_reference_for_wrong_package_stops_before_execution(self):
+        for field, value in [("version", "0.2.0"), ("files_checked", 1329),
+                             ("compiler_sha256", "0" * 64), ("facade_sha256", "1" * 64),
+                             ("source_sha256", "2" * 64)]:
+            with self.subTest(field=field), patch.dict(self.hosted, {field: value}):
+                self.assertEqual(self.exercise(2)["phase"], "identity")
+                self.assertEqual((self.installs, self.targets), (0, 0))
+
+    def test_announced_version_is_independent_of_both_installs(self):
+        self.args += ["--expected-version", "0.1.0"]
+        for compare in (False, True):
+            with self.subTest(compare=compare):
+                self.assertEqual(self.exercise(2, compare=compare)["phase"], "identity")
+                self.assertEqual((self.installs, self.targets), (0, 0))
+        self.args[-1] = "0.1.0-ci"
+        self.exercise(0, compare=False)
+        self.exercise(0)
+
     def test_check_identity_across_all_three_reads(self):
         for run in (self.hosted, self.target):
             for field in preview.IDENTITY:
@@ -144,7 +165,12 @@ class Preview(unittest.TestCase):
             self.assertEqual(result["target"]["status"], "passed")
             self.assertEqual(result["project"]["mismatches"], ["added/debug"])
             self.hosted["compiler_sha256"] = "0" * 64
+            self.assertEqual(self.exercise(2, project=True)["phase"], "identity")
+            self.assertEqual(self.installs, 0)
+            self.hosted["compiler_sha256"] = self.identity["compiler_sha256"]
+            self.local["compiler_sha256"] = "0" * 64
             self.assertEqual(self.exercise(2, project=True)["phase"], "comparison")
+            self.assertEqual(self.installs, 1)
             probe.assert_called_once()
 
     def test_failed_project_keeps_the_install_result(self):

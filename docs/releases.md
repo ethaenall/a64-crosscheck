@@ -1,5 +1,19 @@
 # Mac release checks
 
+## Check a release before running it
+
+Use Python 3.11 or newer on macOS or Linux. Set `COMMIT` to the announced 40-character Foundation commit and `VERSION` to the exact version string from the announcement. Set `ARCHIVE` to the local tarball and `SHA256` to its independently checked digest. Get `mac-report.json` from the same build’s hosted install job. Verify both downloads’ origin separately.
+
+```sh
+python3 -IB candidate/inspect_candidate.py "$ARCHIVE" \
+    --sha256 "$SHA256" --commit "$COMMIT" --expected-version "$VERSION" \
+    --hosted-report mac-report.json
+```
+
+This offline check unpacks into a temporary directory without running the download. It rejects a CI build labeled `0.1.0-ci` when you request `0.1.0`, even if the hosted report agrees with the archive. The report must describe a completed, passing Apple silicon install and match the version, commit, archive digest, compiler, library, example source and file count. The output records the report’s SHA-256 and command count. It keeps the status `needs-review` because provenance, proofs and local execution still need separate checks.
+
+Omit `--hosted-report` to check the announced version against the archive alone. Without either option, inspection still compares the download to a previous manifest. The [preview command](#recheck-a-mac-preview) also accepts `--expected-version "$VERSION"` and checks the version and, with `--compare-install`, the full package identity before running packaged tools.
+
 ## Install and measure
 
 Use the current source for archive checks. The v0.1.0 archive script could overlook an extra status sent with the last incremental reply, as [PrivacyOnion reported](https://github.com/rattle-foundation/rattle/pull/610#pullrequestreview-6512419414). The [regression test](../candidate/test_incremental_replies.py) sends both replies in one write. The wheel and the separate differential runner do not use this reader.

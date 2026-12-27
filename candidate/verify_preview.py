@@ -80,7 +80,23 @@ def compare_commands(actual, expected):
     return summary
 
 
-def check(path, checksum, commit, compare=None, *, project=False):
+def read_reference(path, checksum, commit):
+    raw = path.read_bytes()
+    reference = json.loads(raw, object_pairs_hook=distinct, parse_constant=reject_constant)
+    expected = outcomes(reference)
+    if reference["commit"] != commit or reference["archive_sha256"] != checksum:
+        raise ValueError("report names another build")
+    return reference, expected, sha256(raw).hexdigest()
+
+
+def package_identity(path, checksum, commit):
+    """Read the verified files without launching any of the packaged tools."""
+    with tempfile.TemporaryDirectory() as tmp:
+        kit = archive.unpack(path, Path(tmp), checksum)
+        return dict(archive.inspect_package(kit, commit), archive_sha256=checksum)
+
+
+def check(path, checksum, commit, compare=None, *, project=False, expected_version=None):
     result = {"schema": "a64-crosscheck.mac-preview.v1", "status": "error", "phase": "setup"}
     try:
         if sys.platform != "darwin" or platform.machine() != "arm64" or sys.version_info < (3, 11):
@@ -92,12 +108,17 @@ def check(path, checksum, commit, compare=None, *, project=False):
         result.update(archive_sha256=checksum, commit=commit)
         if compare is not None:
             result["phase"] = "reference"
-            raw = compare.read_bytes()
-            reference = json.loads(raw, object_pairs_hook=distinct, parse_constant=reject_constant)
-            expected = outcomes(reference)
-            if reference["commit"] != commit or reference["archive_sha256"] != checksum:
-                raise ValueError("report names another build")
-            result["reference_sha256"] = sha256(raw).hexdigest()
+            reference, expected, result["reference_sha256"] = read_reference(compare, checksum, commit)
+
+        # Keep the Foundation installer unchanged. It rechecks the archive digest
+        # when it extracts its own clean copy.
+        if compare is not None or expected_version is not None:
+            result["phase"] = "identity"
+            identity = package_identity(path, checksum, commit)
+            if expected_version is not None and identity["version"] != expected_version:
+                raise ValueError("unexpected release version")
+            if compare is not None and not same_package(reference, identity):
+                raise ValueError("inconsistent package identity")
 
         result["phase"] = "install"
         install = {"schema": archive.SCHEMA, "phase": "download", "commands": [], "timings": {}}
@@ -109,10 +130,11 @@ def check(path, checksum, commit, compare=None, *, project=False):
             result["machine"] = local_machine(install["machine"])
             summary = {"commands": len(actual), "expected_errors": sum(code != 0 for _, _, code in actual)}
             result["install"] = summary
-            if compare is not None:
+            if compare is not None or expected_version is not None:
                 result["phase"] = "comparison"
-                if not same_package(reference, install):
-                    raise ValueError("inconsistent package identity")
+                if not same_package(identity, install):
+                    raise ValueError("installed package changed after inspection")
+            if compare is not None:
                 summary.update(compare_commands(actual, expected))
             if project:
                 result.update(phase="project", project={})
@@ -145,11 +167,13 @@ def main(argv=None):
     parser.add_argument("archive", type=Path, help="trusted .tar.gz with its adjacent .sha256 file")
     parser.add_argument("--commit", required=True)
     parser.add_argument("--sha256", required=True)
+    parser.add_argument("--expected-version", help="require this exact release version before launching the kit")
     parser.add_argument("--compare-install", type=Path, help="five-sample archive report for the same build")
     parser.add_argument("--project-edits", action="store_true",
                         help="also change target-specific modules in a packaged cargo-rattle project")
     args = parser.parse_args(argv)
-    report = check(args.archive, args.sha256, args.commit, args.compare_install, project=args.project_edits)
+    report = check(args.archive, args.sha256, args.commit, args.compare_install,
+                   project=args.project_edits, expected_version=args.expected_version)
     print(json.dumps(report, indent=2, sort_keys=True))
     return {"passed": 0, "mismatch": 1, "error": 2}[report["status"]]
 
