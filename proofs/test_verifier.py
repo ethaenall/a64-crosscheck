@@ -13,6 +13,32 @@ import verify
 from a64check import corpus
 
 
+class PreparationTests(unittest.TestCase):
+    def test_stages_only_the_recordings_the_model_tests_import(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkout = root / "checkout"
+            model = checkout / "arm64-model"
+            (model / "test/A64Test").mkdir(parents=True)
+            (model / "test/A64Test/Replay.lean").touch()
+            for name in ("lean-toolchain", "A64.lean"):
+                (model / name).touch()
+            hardware = model / "test/hardware"
+            hardware.mkdir()
+            (hardware / "cases.tsv").write_bytes(b"single\n")
+            (hardware / "local.log").write_bytes(b"unrelated")
+            for mode, source in (("old", checkout), ("new", model)):
+                if mode == "new":
+                    (hardware / "crosscheck.txt").write_bytes(b"calls\n")
+                project = root / mode
+                verify.prepare(project, source, "open")
+                files = {p.name: p.read_bytes() for p in (project / "test/hardware").iterdir()}
+                expected = {"cases.tsv": b"single\n"}
+                if mode == "new":
+                    expected["crosscheck.txt"] = b"calls\n"
+                self.assertEqual(files, expected)
+
+
 class AddressTests(unittest.TestCase):
     def setUp(self):
         self.batch = corpus.collect(corpus.Plan(23, 1, 1), hardware=False)

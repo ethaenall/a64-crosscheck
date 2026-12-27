@@ -10,25 +10,28 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import corpus, models
+from . import __version__, corpus, models
 
 SAMPLE = Path(__file__).with_name("sample.json")
 
 
 def parse(argv):
     parser = argparse.ArgumentParser(prog="a64check", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     actions = parser.add_subparsers(dest="command", required=True)
-    native = actions.add_parser("run", help="assemble and observe functions on this ARM64 host")
+    native = actions.add_parser("run", help="assemble and observe functions on this ARM64 host",
+                                description="Run up to 131,072 cases (functions times inputs) on this ARM64 host.")
     native.add_argument("--profile", choices=("mixed", "calls"), default="mixed",
                         help="mixed branches and calls, or Foundation PR 293's original workload")
     native.add_argument("--foundation-oracle", type=Path, metavar="EXE",
                         help="also check the live calls profile with a trusted a64-functions binary")
-    native.add_argument("--seed", type=int, default=23)
+    native.add_argument("--seed", type=int, default=23, help="0 to 4294967295 (default 23)")
     native.add_argument("--functions", type=int, default=64, help="1 to 512 (default 64)")
-    native.add_argument("--inputs", type=int, default=64, help="cases per function (default 64)")
+    native.add_argument("--inputs", type=int, default=64, help="1 to 4,096 cases per function (default 64)")
     native.add_argument("--record", type=Path, help="write a new address-free recording after success")
     replay = actions.add_parser("replay", help="check a saved run without executing its instructions")
-    replay.add_argument("recording", nargs="?", type=Path, default=SAMPLE)
+    replay.add_argument("recording", nargs="?", type=Path, default=SAMPLE,
+                        help="saved run (default: the included 1,024-case recording)")
     for cmd in (native, replay):
         cmd.add_argument("--model", action="append", type=Path, default=[], metavar="PATH",
                          help="trusted local Rattle checkout or arm64-model folder, repeatable")
@@ -48,6 +51,8 @@ def execute(args):
     else:
         batch = corpus.replay(args.recording)
     report = batch.summary()
+    report["version"] = __version__
+    report["inputs"] = batch.plan.inputs
     report["mode"] = "native" if live else "replay"
     if live:
         if args.foundation_oracle:
@@ -91,13 +96,17 @@ def main(argv=None):
         return 0
     print("PASS   " + ("live ARM64 vs Python" if report["mode"] == "native"
                      else "recording vs Python (no native execution)"))
-    print(f"{report['functions']:,} functions · {report['cases']:,} cases · "
-          f"depth {report['max_depth']} · seed {report['seed']} · {report['profile']}")
+    print(f"{report['functions']:,} functions, {report['cases']:,} cases, "
+          f"depth {report['max_depth']}, seed {report['seed']}, {report['profile']}")
     if report.get("foundation_oracle"):
         print("PASS   Foundation a64-functions")
     if report["models"]:
         for item in report["models"]:
-            print(f"PASS   {item['name']}  {item['source_sha256'][:12]}  "
+            # Some CI terminals use ASCII. Escape only the characters
+            # the output stream cannot represent.
+            encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+            name = item["name"].encode(encoding, "backslashreplace").decode(encoding)
+            print(f"PASS   {name}  {item['source_sha256'][:12]}  "
                   f"{report['steps_per_model']:,} model steps")
     elif not report.get("foundation_oracle"):
         print("No Lean model requested. Use --model PATH to include one.")

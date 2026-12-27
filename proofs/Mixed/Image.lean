@@ -15,7 +15,8 @@ theorem image_correct (ops : List Op) (s : State) (words : Array (BitVec 32))
     (fits : s.pc.toNat + 4 * words.size ≤ limit)
     (stack : s.sp.toNat < limit) (space : stackBytes ops ≤ s.sp.toNat)
     (link : (s.regs 30).toNat < limit)
-    (outside : s.code (s.regs 30).toNat = none) :
+    (outside : s.code (s.regs 30).toNat = none)
+    (stackAlignment : StackOK s.sp) :
     let r := eval ops (s.regs 0) (s.regs 1) s.flags
     r.2.2 ≤ words.size ∧
     (∀ j, j < r.2.2 → ∀ u, run j s = some u → u.pc ≠ s.regs 30) ∧
@@ -28,7 +29,7 @@ theorem image_correct (ops : List Op) (s : State) (words : Array (BitVec 32))
     rw [BitVec.ofNat_toNat, matchWords, ← code] at h
     exact h
   have safe : Addresses s (emit ops).length := by
-    refine ⟨stack, link, ?_⟩
+    refine ⟨stack, link, stackAlignment, ?_⟩
     intro i hi
     rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show 4*i < 2^64 by omega)]
     omega

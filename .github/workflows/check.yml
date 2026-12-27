@@ -26,7 +26,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/env"
           cd "$RUNNER_TEMP"
           env/bin/python -m pip install --no-index dist/*.whl
-          env/bin/a64check replay
+          env/bin/a64check --version
+          PYTHONIOENCODING=ascii env/bin/a64check replay
 
   hardware:
     name: Native ARM64 and Lean (${{ matrix.os }})
@@ -84,8 +85,23 @@ jobs:
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Check native observations and both models
         run: python3 proofs/verify.py --open models/open --foundation models/foundation --live --fresh --controls "$RUNNER_TEMP/live.json"
+      - name: Check the Open Rattle model with aligned memory cells
+        if: runner.os == 'Linux'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: openrattleorg/rattle
+          ref: ede3c87e0e8c25d30299356a74a65511fe7fb22f
+          sparse-checkout: arm64-model
+          path: models/open-aligned
+          persist-credentials: false
+      - name: Replay the aligned stack proof and its negative controls
+        if: runner.os == 'Linux'
+        run: python3 proofs/verify.py --open models/open-aligned --live --fresh --controls "$RUNNER_TEMP/live.json"
       - name: Replay compiler output and negative controls
         run: python3 -IBu candidate/replay.py models/foundation
+      - name: Replay the earlier linked distance function on both pinned models
+        if: runner.os == 'Linux'
+        run: python3 -IBu compiler/check.py --replay --open models/open --foundation models/foundation
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: openrattleorg/rattle

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from copy import deepcopy
 import json
+from hashlib import sha256
 from pathlib import Path
 import tempfile
 import unittest
@@ -50,6 +51,41 @@ class Review(unittest.TestCase):
         for report, spec in ((original, hosted), (hosted, original)):
             with self.assertRaisesRegex(ValueError, "different candidate"):
                 manifest.check_identity(report, spec)
+
+    def test_mac_branch_report_uses_its_own_images(self):
+        path = Path(__file__).resolve().parents[1] / "results/foundation-ci-d3a2502.json"
+        result = json.loads(path.read_bytes())
+        name = "foundation-ci-d3a2502"
+        spec = manifest.read(name)
+        self.assertEqual(result["candidate"], name)
+        self.assertEqual(result["manifest_sha256"], manifest.PINS[name])
+        manifest.check_identity(result, spec)
+        self.assertEqual(result["proof"]["theorem_sha256"], spec["theorem_sha256"])
+        self.assertEqual({i["name"]: i["sha256"] for i in result["proof"]["images"]},
+                         spec["distance_images"])
+
+    def test_same_proof_with_new_distance_images(self):
+        old = manifest.distance_source(manifest.read("foundation-ci-e8d88ca"))
+        self.assertEqual(old, manifest.distance_source(manifest.read()))
+        new = manifest.distance_source(manifest.read("foundation-ci-d3a2502"))
+        # Digest of observations regenerated from the signed binaries.
+        self.assertEqual(sha256(new.encode()).hexdigest(),
+                         "f9dd80b7d51e83597e210ed36de6091522d355b268a8787f088dabb34a689dc0")
+        changes = [(a, b) for a, b in zip(old.splitlines(), new.splitlines(), strict=True) if a != b]
+        self.assertEqual(len(changes), 9)
+        for before, after in changes:
+            self.assertIn(" Mach-O SHA-256 ", before)
+            self.assertEqual(before[:-64], after[:-64])
+
+    def test_distance_pin_names_and_values_are_exact(self):
+        spec = manifest.read("foundation-ci-d3a2502")
+        good = spec["distance_images"]
+        missing = {k: v for k, v in good.items() if k != "base"}
+        for pins in (None, [], missing, dict(good, extra=good["base"]),
+                     dict(missing, unknown=good["base"]), dict(good, base=False),
+                     dict(good, base="f" * 63), dict(good, base="f" * 64 + "\n")):
+            with self.subTest(pins=pins), self.assertRaisesRegex(ValueError, "distance image pins"):
+                manifest.parse(json.dumps(dict(spec, distance_images=pins)))
 
     def test_untrusted_inspection(self):
         with tempfile.TemporaryDirectory() as tmp:

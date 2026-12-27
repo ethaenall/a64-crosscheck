@@ -18,14 +18,18 @@ private theorem branch (v : State) :
     v.sp = (exec v (.bl 4)).sp ∧ v.regs 29 = (exec v (.bl 4)).regs 29 ∧
     v.mem = (exec v (.bl 4)).mem := ⟨rfl, rfl, rfl⟩
 
+-- These compiler proofs pin the original models without alignment checks. A change
+-- to an aligned-cell model must fail here until the frame proof is ported.
+private theorem pinnedStack (sp : Word) : Mixed.StackOK sp := True.intro
+
 private theorem savedMem (s : State) (lo : s.sp.toNat < Mixed.limit)
     (space : 16 ≤ s.sp.toNat) : (save s).mem = (Mixed.enter s).mem :=
-  (branch (save s)).2.2.trans (congrArg State.mem (Mixed.push s lo space))
+  (branch (save s)).2.2.trans (congrArg State.mem (Mixed.push s lo space (pinnedStack s.sp)))
 
 theorem saved (s : State) (lo : s.sp.toNat < Mixed.limit) (space : 16 ≤ s.sp.toNat) :
     (save s).sp = s.sp - 16 ∧ (save s).regs 29 = s.sp - 16 ∧
     ∀ a : Nat, a < s.sp.toNat - 16 ∨ s.sp.toNat ≤ a → (save s).mem a = s.mem a := by
-  have push : exec (save s) (.bl 4) = Mixed.enter s := Mixed.push s lo space
+  have push : exec (save s) (.bl 4) = Mixed.enter s := Mixed.push s lo space (pinnedStack s.sp)
   have h := branch (save s)
   rw [push] at h
   refine ⟨h.1, h.2.1, ?_⟩
@@ -65,6 +69,7 @@ theorem restoredAbove (s t : State) (lo : s.sp.toNat < Mixed.limit)
     exact (mem a (by omega)).trans (congrFun (savedMem s lo space) a)
   have frame := Mixed.frame s v _ _ _ (by omega) sub
   have pop := Mixed.pop v (show u.sp.toNat < Mixed.limit by omega) (by rw [frame.pc]; exact link)
+    (pinnedStack v.sp)
   apply reload s (exec t (.addImm 31 29 0)) (exec v (.addReg 0 0 1 0)) _ rfl
   · rw [pop]
     exact ⟨frame.sp, frame.pc, frame.other 29 (by decide), frame.other 30 (by decide)⟩

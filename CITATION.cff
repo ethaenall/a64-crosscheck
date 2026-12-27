@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use A64 Crosscheck, cite the version you ran. This citation describes the 0.1.1 release."
+type: software
+title: "A64 Crosscheck"
+authors:
+  - family-names: Birchenall
+    given-names: Ethan
+    website: "https://github.com/ethaenall"
+version: "0.1.1"
+doi: "10.5281/zenodo.25657386"
+commit: "3f6b617ddd523bdfc3117d539205b38e003d6ee5"
+date-released: 2026-12-26
+license: Apache-2.0
+repository-code: "https://github.com/ethaenall/a64-crosscheck"
+url: "https://github.com/ethaenall/a64-crosscheck/releases/tag/v0.1.1"
+abstract: >-
+  A64 Crosscheck compares the behavior of selected AArch64 functions on
+  native hardware, in a Python reference implementation and in the Lean
+  models maintained by Open Rattle and Rattle Foundation. The release
+  includes recorded inputs and results, proofs for specific functions
+  and tests of compiler output. See NOTICE for source credits.
+keywords:
+  - AArch64
+  - differential testing
+  - Lean
+  - compiler verification

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_cases import (CASES, HERE, mutation_checks, observations, programs, require,
                          replace_once, run_images)
 from hardware.native import exercise
@@ -92,10 +93,19 @@ def prove(work, flavor, original, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiler", type=Path, required=True, help="trusted Mac port checkout")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--compiler", type=Path, help="trusted Mac port checkout")
+    mode.add_argument("--replay", action="store_true",
+                      help="check only the archived words in Lean, without compiling or executing")
     for flavor in MODELS:
         parser.add_argument("--" + flavor, type=Path, required=True, help="local model source tree")
     args = parser.parse_args()
+    if args.replay:
+        source = (HERE / "Compiled/Extracted.lean").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            for flavor in MODELS:
+                prove(Path(tmp), flavor, getattr(args, flavor).resolve(), source)
+        return
     require(platform.system() == "Darwin" and platform.machine() == "arm64",
             "use a native Apple silicon Python process")
     with tempfile.TemporaryDirectory(prefix="rattle-arm64-") as tmp:

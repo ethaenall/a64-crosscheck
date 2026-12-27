@@ -67,10 +67,17 @@ def prepare(project, model, flavor):
             dest = project / source.relative_to(model)
             dest.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(source, dest)
-    fixture = Path("test/hardware/cases.tsv")
-    if (model / fixture).is_file():
-        (project / fixture).parent.mkdir(exist_ok=True)
-        shutil.copyfile(model / fixture, project / fixture)
+    for name in ("cases.tsv", "crosscheck.txt"):
+        fixture = Path("test/hardware") / name
+        if (model / fixture).is_file():
+            (project / fixture).parent.mkdir(exist_ok=True)
+            shutil.copyfile(model / fixture, project / fixture)
+    # The newer Open model writes aligned cells. Select the matching
+    # proof, then let Lean check it against the actual model definitions.
+    execution = project / "A64/Exec.lean"
+    if flavor == "open" and execution.is_file():
+        if re.search(r"^def store ", execution.read_text(encoding="utf-8"), re.M):
+            flavor = "open-aligned"
     mixed = project / "test/Mixed"
     mixed.mkdir()
     for folder in ("Mixed", flavor):

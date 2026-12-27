@@ -100,7 +100,7 @@ theorem legacy_correct (ops : List Functions.Op) (s : State)
         (Functions.stackBytes ops) := by
   have pre := (legacy_pre ops s).mpr ⟨image, space⟩
   have addresses : Addresses s (emit (ops.map convert)).length :=
-    ⟨s.sp.isLt, (s.regs 30).isLt, fun _ _ => BitVec.isLt _⟩
+    ⟨s.sp.isLt, (s.regs 30).isLt, True.intro, fun _ _ => BitVec.isLt _⟩
   obtain ⟨t, h, post⟩ := correct _ _ pre.1 pre.2 addresses
   exact ⟨t, (legacy_post ops s t).mp ⟨h.runs, post⟩⟩
 

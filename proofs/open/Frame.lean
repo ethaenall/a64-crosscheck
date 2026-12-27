@@ -31,6 +31,12 @@ def enter (s : State) : State :=
            mem := fun i => if i == a.toNat then some (s.regs 29)
                            else if i == (a+8).toNat then some (s.regs 30) else s.mem i }
 
+-- This model has no alignment premise for a full-width pair.
+abbrev StackOK (_ : Word) : Prop := True
+
+theorem stackOK_enter (s : State) (_h : StackOK s.sp) (_space : 16 ≤ s.sp.toNat) :
+    StackOK (enter s).sp := True.intro
+
 def leave (t : State) : State :=
   { t with sp := t.sp + 16, pc := readSaved t (t.sp + 8)
            regs := fun i => if i = 30 then readSaved t (t.sp + 8)
@@ -70,7 +76,8 @@ theorem frame (s t : State) (v : Word) (f : Flags) (n : Nat)
     have h2 : i ≠ (a+8).toNat := by omega
     simp only [enter, ← show a = s.sp - 16 from rfl, beq_iff_eq, if_neg h1, if_neg h2]
 
-theorem push (s : State) (lo : s.sp.toNat < limit) (space : 16 ≤ s.sp.toNat) :
+theorem push (s : State) (lo : s.sp.toNat < limit) (space : 16 ≤ s.sp.toNat)
+    (_aligned : StackOK s.sp) :
     exec (exec (exec s (.stp 29 30 31 3 126)) (.addImm 29 31 0)) (.bl 4) = enter s := by
   unfold limit at lo
   have sub16 : s.sp + pairOffset 126 = s.sp - 16 := by
@@ -99,7 +106,8 @@ theorem ret (s : State) (link : (s.regs 30).toNat < limit) :
   change {s with pc := registerTarget (s.regs 30)} = _
   rw [untagged _ link]
 
-theorem pop (s : State) (lo : s.sp.toNat < limit) (link : (leave s).pc.toNat < limit) :
+theorem pop (s : State) (lo : s.sp.toNat < limit) (link : (leave s).pc.toNat < limit)
+    (_aligned : StackOK s.sp) :
     exec (exec (exec s (.addReg 0 0 1 0)) (.ldp 29 30 31 1 2)) (.ret 30) = leave s := by
   simp only [exec, BitVec.shiftLeft_zero]
   change { leave s with

@@ -30,7 +30,7 @@ def proof(work, repo, kit, spec):
     images = b.programs(repo, work, spec)
     extra = bitops.verify(kit / "rattle", work, spec)
     source = b.observations(images)
-    b.require(source == (b.HERE / "Compiled/Extracted.lean").read_text(),
+    b.require(source == manifest.distance_source(spec),
               "image changed, inspect the Mach-O and prove the new words before running")
     b.mutation_checks(images, source)
     check.prove(work, "foundation", repo, source)

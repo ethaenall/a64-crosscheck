@@ -12,7 +12,10 @@ private theorem execCode (s : State) (i : Instr) : (exec s i).code = s.code := b
     · rfl
     · exact reg u i w
   cases i <;> simp only [exec, reg, regSP, nextPc]
-  all_goals first | rfl | (split <;> first | rfl | (simp only [reg, regSP] <;> rfl))
+  all_goals first
+    | rfl
+    | (refine (reg _ _ _).trans ?_; rfl)
+    | (split <;> first | rfl | (simp only [reg, regSP] <;> rfl))
 
 private theorem runCode {n : Nat} {s t : State} (h : run n s = some t) :
     t.code = s.code := by
