@@ -18,6 +18,26 @@ The archive verifier checks each file and the build metadata, marks a disposable
 
 Use a quiet machine with the same OS, power settings and workload. Startup measures `rattle --version`. Compile time includes building the packaged example via `build.sh`. Discard the first run and keep every subsequent raw sample. The comparison recomputes medians and compares every later report against the first. It exits 1 if a median exceeds both a 50% increase and the noise allowance (20 ms startup or 500 ms compilation), or the absolute limit of 1 s or 60 s respectively. Malformed, duplicate or mismatched reports exit 2. Rerun a flagged build before attributing it to a code change.
 
+## Recheck a Mac preview
+
+Run this on native Apple silicon using the trusted archive, adjacent `.sha256` file and independently checked commit and digest described above. The first install exercises the packaged tools, sample project and error recovery. A second extraction uses a fresh home and build directory for the [target tests](#check-the-mac-target). Both installs must identify the same compiler, libraries and source revision.
+
+```sh
+python3 -IB candidate/verify_preview.py "$ARCHIVE" \
+    --commit "$COMMIT" --sha256 "$SHA256" \
+    --compare-install hosted.json > preview.json
+```
+
+Use a successful five-sample report from the same archive and install test suite for `hosted.json`. Omit `--compare-install hosted.json` to run both installs without a reference. The comparison checks the ordered command names, expected successes or errors and exact exit codes. It ignores timings and machine differences. Verify the reference’s origin separately. The report records its digest and the local chip and macOS version when recognized.
+
+| Exit | What to check |
+|---|---|
+| 0 | The installation and target cases passed. If supplied, the reference also matched. |
+| 1 | Read `target.mismatches` and `install` separately. A changed list of checks gives `command_list`. A different exit code on the same list gives `exit_code`. The first difference is numbered from 1. |
+| 2 | The run was incomplete. Check `phase`, then `install_phase` or `target.phase` for the failing step. An invalid or unrelated reference also stops the check. |
+
+For example, on [Foundation 15c09945](https://github.com/rattle-foundation/rattle/actions/runs/51959052333) all 72 installation outcomes matched between an M5 Pro and the hosted virtual M1. The combined check still exited 1. The target tests below show why.
+
 ## Check the Mac target
 
 A compiler can emit an ARM64 Mach-O file while choosing a Linux branch in the source. Run this separate check on a **trusted** Foundation archive with the same native Mac prerequisites and independently verified digest and commit as above. It executes the compiler and its outputs in a temporary directory. It needs no Rattle checkout or network access.
