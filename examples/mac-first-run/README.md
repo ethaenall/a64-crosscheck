@@ -6,12 +6,12 @@ You’ll need macOS 15 or later, a native Terminal and Apple’s Command Line To
 
 ## Get the example
 
-In a fresh folder, check out the two scripts, license and credits at the reviewed commit. Stop if any command fails.
+In a fresh folder, check out the scripts, license and credits at the reviewed commit. Stop if any command fails.
 
 ```sh
 (
   set -eu
-  revision=5175ccc371f1ea1093ed6100144c9a103ce6ab19
+  revision=bdd83b6d91eb79498b731fcd04fb3e93a2e77c1e
   git clone --filter=blob:none --no-checkout https://github.com/ethaenall/a64-crosscheck.git a64-tryout
   cd a64-tryout
   git sparse-checkout set --no-cone '/examples/mac-first-run/*.py' '/LICENSE' '/NOTICE'
@@ -31,6 +31,19 @@ From the folder containing `a64-tryout`, run
 Expect a proof warning and **`Hello from Rattle on macOS`**. Your project lives in `rattle-demo`. The download also saves the verified archive there for [offline use](#make-another-project-offline).
 
 GitHub lists [the download](https://github.com/rattle-foundation/rattle/actions/runs/51918299342/artifacts/17900728824) for expiry on **January 2, 2027 at 08:10 UTC**. After that, use a saved archive. Existing projects can still build without the download.
+
+## Check the package before running the compiler
+
+To keep a copy for later, you can use this **instead of** the build command above. It downloads the pinned archive, saves it under `rattle-ready`, extracts the package and checks the installation. It stops before running the compiler or the demo.
+
+```sh
+/usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py --download --prepare-only --into rattle-ready
+./rattle-ready/run --check-package
+```
+
+Already have a saved archive? Replace `--download` with its path, for example `rattle-demo/rattle-aarch64-macos.tar.gz`. That works offline and keeps the original archive in place.
+
+Both commands should print **`Package verified.`** The second command works offline. It checks the installed compiler files and leaves your edits alone. It does not check your source, the backup tarball or the launcher itself. Run `./rattle-ready/run` when you want to compile. Use `rattle-ready` in place of `rattle-demo` below.
 
 ## Try an edit
 
@@ -60,6 +73,8 @@ You can substitute the path to either supported archive. A local install leaves 
 
 ## If setup stops
 
+* If the GitHub download fails or expires, use [a saved copy](#make-another-project-offline) from one of the two reviewed builds. Without one, wait for a reviewed replacement.
+* If the package check fails, keep your `src` folder. Set up a fresh project and copy your edits across.
 * During compilation, press Control-C to stop. Retry with the command printed before the build.
 * If setup stopped before you saw that command, repeat setup with `--into "Another project"`. The launcher refuses to overwrite existing folders.
 * Spaces and Unicode work. Avoid commas and equals signs in project paths because the compiler treats them as separators.
@@ -73,7 +88,9 @@ The default download is the [Mac branch build at d3a2502](https://github.com/eth
 | `d3a2502` | `29f8a82a01b576d4654ecda9ee477f9de6b4b1e6a93f3cee9864fd5f323c6186` |
 | `e8d88ca` | `dd33a4d48be4ce84fcb428d9fac8b33ad4ba7918ebb6c83e4c760095dce067bb` |
 
-On each run the launcher checks the checksum list for the installed build and all 1,330 entries. It uses the package’s `build.sh` to rebuild one file in a fresh temporary directory, then checks for an arm64 executable. The compiler and program get a temporary home and a minimal environment. Keep the compiler folder and its licenses together. Nothing is installed system-wide.
+On each run the launcher checks the pinned checksum list and all 1,330 entries. It rejects symbolic links, missing or extra files, unexpected directories and missing execute permission on the three tools. Finder’s regular `.DS_Store` files are allowed. Keep edits outside the compiler package.
+
+For a normal run it uses the package’s `build.sh` to rebuild one file in a fresh temporary directory, then checks for an arm64 executable. The compiler and program get a temporary home and a minimal environment. Keep the compiler folder and its licenses together. Nothing is installed system-wide.
 
 ## Optional package manager
 
@@ -84,4 +101,8 @@ cd rattle-demo
 python3 -IB rattle-aarch64-macos/cargo-rattle run --compiler "$PWD/rattle-aarch64-macos"
 ```
 
-To run the [tests](check-mac.py) from the example folder, pass both original tarballs to `/usr/bin/python3 -IB check-mac.py NEW.tar.gz OLD.tar.gz`. Tests use temporary projects.
+## Test the launcher
+
+From the example folder, run `python3 -IB test_inventory.py` on macOS or Linux. On an Apple silicon Mac, `/usr/bin/python3 -IB check-offline.py` tests setup with a temporary fixture. It checks that the normal pins reject the fixture before trusting it in the test process. No download or working compiler is needed.
+
+To test the [actual compiler](check-mac.py), pass both original tarballs to `/usr/bin/python3 -IB check-mac.py NEW.tar.gz OLD.tar.gz`. Tests use temporary projects and a local stand-in for the GitHub download.
