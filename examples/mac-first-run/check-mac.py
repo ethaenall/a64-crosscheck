@@ -114,10 +114,11 @@ exit 42
         env["PATH"] = str(self.work) + ":" + env["PATH"]
         result = subprocess.run([SCRIPT, "--download"], cwd=self.work, env=env, capture_output=True)
         self.assertEqual(result.returncode, 42, result.stderr)
+        self.assertIn(b"saved archive", result.stderr)
         self.assertEqual(set(self.work.iterdir()), {self.home, gh})
         self.assertEqual(list(self.home.iterdir()), [])
 
-    def download(self, archive, success=True):
+    def download(self, archive, *options, success=True):
         # Never contact GitHub. This stand-in requires the exact upstream run
         # and refuses a second request, including a fallback to another build.
         gh = self.work / "gh"
@@ -134,7 +135,7 @@ test "$PWD" -ef "$TMPDIR"
 /bin/cp "$FIXTURE" "$9/rattle-aarch64-macos.tar.gz"
 """)
         gh.chmod(0o700)
-        result = self.command(SCRIPT, "--download", "--into", self.project.name,
+        result = self.command(SCRIPT, "--download", "--into", self.project.name, *options,
                               extra_env={"PATH": str(self.work), "FIXTURE": str(archive)}, success=success)
         self.assertTrue((self.home / "request").is_file())
         return result
@@ -156,6 +157,88 @@ test "$PWD" -ef "$TMPDIR"
         saved.unlink()
         self.assertEqual(self.command(self.launcher).stdout, HELLO)
 
+    @unittest.skipUnless(CURRENT, "supply the Mac branch archive")
+    def test_prepare_download_retains_offline_copy_without_build(self):
+        result = self.download(CURRENT, "--prepare-only")
+        self.assertEqual(result.stdout, "")
+        self.assertIn("Package verified.", result.stderr)
+        self.assertNotIn("nothing was proved", result.stderr)
+        saved = self.project / TOOL["TARBALL"]
+        self.assertEqual(saved.read_bytes(), CURRENT.read_bytes())
+        self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.command(SCRIPT, saved).stdout, HELLO)
+
+    def test_prepare_and_recheck_without_running_package_code(self):
+        # Run each audit in its own interpreter. Reject a build even if its
+        # output is suppressed, and require the installed file checks to run.
+        guard = """
+import runpy, sys
+def audit(event, args):
+    if event == "subprocess.Popen":
+        tool = str(args[0])
+        if tool not in ("/usr/bin/xattr", "/usr/bin/tar", "/usr/bin/shasum"):
+            raise RuntimeError("unexpected executable " + tool)
+        if tool == "/usr/bin/shasum":
+            print("checked package files", file=sys.stderr)
+sys.addaudithook(audit)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        def verify(*args):
+            result = self.command("/usr/bin/python3", "-IB", "-c", guard, *args)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("checked package files", result.stderr)
+            self.assertIn("Package verified.", result.stderr)
+
+        verify(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        self.src.write_text("fn main() { let x: u32 = true; }\n")
+        verify(self.launcher, "--check-package")
+        self.assertIn("expected `u32`", self.command(self.launcher, success=False).stderr)
+        self.src.write_text('fn main() { println!("edited"); }\n')
+        self.assertEqual(self.command(self.launcher).stdout, "edited\n")
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_check_package_rejects_extra_arguments_and_corruption(self):
+        self.start()
+        for args in (("--check-package", "extra"), ("--prepare-only",)):
+            result = self.command(self.launcher, *args, success=False)
+            self.assertIn("Usage:", result.stderr)
+            self.assertEqual(result.stdout, "")
+        (self.tools / "build.sh").write_text("corrupt\n")
+        failed = self.command(self.launcher, "--check-package", success=False)
+        self.assertIn("build.sh: FAILED", failed.stdout + failed.stderr)
+        self.assertNotIn("Package verified.", failed.stderr)
+
+    def test_file_list_links_and_executable_permissions(self):
+        self.start()
+
+        def rejected(message):
+            for args in ((), ("--check-package",)):
+                result = self.command(self.launcher, *args, success=False)
+                self.assertIn(message, result.stderr)
+                self.assertNotIn("Package verified.", result.stderr)
+                self.assertNotIn("nothing was proved", result.stderr)
+
+        extra = self.tools / "examples/unlisted.rt"
+        extra.write_text("fn main() {}\n")
+        rejected("Unexpected entry")
+        extra.unlink()
+        listed = self.tools / "hello.rt"
+        listed.unlink()
+        listed.symlink_to("examples/hello.rt")
+        self.assertEqual(listed.read_bytes(), self.src.read_bytes())
+        rejected("Unexpected entry")
+        listed.unlink()
+        shutil.copyfile(self.src, listed)
+        builder = self.tools / "build.sh"
+        mode = builder.stat().st_mode
+        builder.chmod(mode & ~0o111)
+        rejected("build.sh is not executable")
+        builder.chmod(mode)
+        (self.tools / "examples/.DS_Store").write_bytes(b"Finder")
+        self.assertIn("Package verified.", self.command(self.launcher, "--check-package").stderr)
+        self.assertEqual(self.command(self.launcher).stdout, HELLO)
+
     @unittest.skipUnless(EARLIER, "supply the earlier #610 archive")
     def test_download_rejects_even_the_trusted_previous_archive(self):
         result = self.download(EARLIER, success=False)
@@ -172,7 +255,8 @@ test "$PWD" -ef "$TMPDIR"
         old_tools = other / self.tools.name
         original = self.work / "original"
         (self.tools / "rattle").rename(original)
-        shutil.copyfile(old_tools / "rattle", self.tools / "rattle")
+        # Keep the executable bit so only the compiler contents differ.
+        shutil.copy(old_tools / "rattle", self.tools / "rattle")
         failed = self.command(self.launcher, success=False)
         self.assertIn("rattle: FAILED", failed.stdout + failed.stderr)
         original.replace(self.tools / "rattle")
@@ -183,6 +267,9 @@ test "$PWD" -ef "$TMPDIR"
             failed = self.command(run, success=False)
             self.assertIn("checksum list changed", failed.stderr)
             self.assertNotIn("nothing was proved", failed.stderr)
+            failed = self.command(run, "--check-package", success=False)
+            self.assertIn("checksum list changed", failed.stderr)
+            self.assertNotIn("Package verified.", failed.stderr)
 
     def test_refuse_existing_directory_and_dangling_symlink(self):
         self.project.mkdir()
@@ -229,6 +316,14 @@ test "$PWD" -ef "$TMPDIR"
         self.assertIn("quarantined", self.start(copy, success=False).stderr)
         self.assertIn("com.apple.quarantine", self.command("/usr/bin/xattr", copy).stdout)
         self.assertFalse(self.project.exists())
+
+    def test_recheck_preserves_quarantine_on_the_package_manager(self):
+        self.command(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        tool = self.tools / "cargo-rattle"
+        self.command("/usr/bin/xattr", "-w", "com.apple.quarantine", "0083;00000000;Tryout;", tool)
+        result = self.command(self.launcher, "--check-package", success=False)
+        self.assertIn("quarantined", result.stderr)
+        self.assertIn("com.apple.quarantine", self.command("/usr/bin/xattr", tool).stdout)
 
     def test_package_files_and_manifest_are_pinned(self):
         self.start()

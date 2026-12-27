@@ -82,13 +82,52 @@ def install(archive, root, *, downloaded=False):
     return sums
 
 
-def launch(root, sums):
+def check_inventory(package, manifest):
+    # Both reviewed manifests list regular files as "<sha256> *<relative path>".
+    # shasum checks listed contents but would accept an extra module or a link
+    # to a file with the right bytes. Inspect entries without following links.
+    files = {package / line[66:] for line in manifest.decode("utf-8").splitlines()}
+    files.add(package / "SHA256SUMS")
+    directories = {parent for file in files for parent in file.relative_to(package).parents}
+    pending = [package]
+    while pending:
+        folder = pending.pop()
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                path = Path(entry.path)
+                if entry.is_dir(follow_symlinks=False) and path.relative_to(package) in directories:
+                    pending.append(path)
+                elif entry.is_file(follow_symlinks=False) and entry.name == ".DS_Store":
+                    continue  # Finder metadata is local to this Mac.
+                elif entry.is_file(follow_symlinks=False) and path in files:
+                    files.remove(path)
+                else:
+                    sys.exit("Unexpected entry in the compiler package. Use a fresh project.")
+    if files:
+        sys.exit("A compiler package file is missing. Use a fresh project.")
+    for name in ("build.sh", "rattle", "cargo-rattle"):
+        if not os.access(package / name, os.X_OK):
+            sys.exit(f"{name} is not executable. Use a fresh project.")
+
+
+def check_package(root, sums):
     package = root / PACKAGE
-    check_quarantine(package, package / "build.sh", package / "rattle", package / "libantt_facade.dylib")
-    if hashlib.sha256((package / "SHA256SUMS").read_bytes()).hexdigest() != sums:
+    checksum = package / "SHA256SUMS"
+    if package.is_symlink() or checksum.is_symlink() or not checksum.is_file():
+        sys.exit("Expected an installed package and its original checksum list.")
+    manifest = checksum.read_bytes()
+    if hashlib.sha256(manifest).hexdigest() != sums:
         sys.exit("The package checksum list changed. Use a fresh project.")
+    check_inventory(package, manifest)
+    check_quarantine(package, package / "build.sh", package / "rattle", package / "cargo-rattle",
+                     package / "libantt_facade.dylib")
     subprocess.run(["/usr/bin/shasum", "-a", "256", "-cq", "SHA256SUMS"],
                    cwd=package, env=SYSTEM, check=True)
+
+
+def launch(root, sums):
+    check_package(root, sums)
+    package = root / PACKAGE
     # A failed edit must never launch an earlier successful build.
     with tempfile.TemporaryDirectory(prefix=".build-", dir=root) as tmp:
         env = dict(SYSTEM, HOME=tmp, TMPDIR=tmp)
@@ -107,13 +146,19 @@ def main():
         sys.exit("Use a native Apple silicon Terminal on macOS 15 or later.")
     check_quarantine(SCRIPT)
     if PROJECT_SUMS is not None:
-        if len(sys.argv) != 1:
-            sys.exit("Usage: ./run")
         check_path(SCRIPT.parent)
+        if sys.argv[1:] == ["--check-package"]:
+            check_package(SCRIPT.parent, PROJECT_SUMS)
+            print("Package verified.", file=sys.stderr)
+            return
+        if len(sys.argv) != 1:
+            sys.exit("Usage: ./run [--check-package]")
         return launch(SCRIPT.parent, PROJECT_SUMS)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", nargs="?", type=Path, help=f"saved {TARBALL} from run {RUN} or 51897720755")
     parser.add_argument("--download", action="store_true", help=f"get Foundation run {RUN} with gh and keep the tarball")
+    parser.add_argument("--prepare-only", action="store_true",
+                        help="install and verify the project without running the compiler or demo")
     parser.add_argument("--into", type=Path, default=Path("rattle-demo"), help="new folder")
     args = parser.parse_args()
     if args.download == bool(args.archive):
@@ -129,13 +174,23 @@ def main():
         print(f"Downloading the experimental Mac compiler from Foundation run {RUN}…", file=sys.stderr, flush=True)
         with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
             # gh needs its own credentials. The compiler only receives the clean environment above.
-            subprocess.run([Path(gh).absolute(), "run", "download", RUN, "--repo",
-                            "github.com/rattle-foundation/rattle", "--name", PACKAGE, "--dir", tmp],
-                           cwd=tmp, env=dict(os.environ, TMPDIR=tmp, PWD=tmp), check=True)
+            try:
+                subprocess.run([Path(gh).absolute(), "run", "download", RUN, "--repo",
+                                "github.com/rattle-foundation/rattle", "--name", PACKAGE, "--dir", tmp],
+                               cwd=tmp, env=dict(os.environ, TMPDIR=tmp, PWD=tmp), check=True)
+            except subprocess.CalledProcessError:
+                print("Download failed. If you have a saved archive, replace --download with "
+                      f"the path to {TARBALL}.", file=sys.stderr)
+                raise
             sums = install(Path(tmp) / TARBALL, root, downloaded=True)
     else:
         sums = install(args.archive.absolute(), root)
     folder = str(args.into) if args.into.is_absolute() else "./" + str(args.into)
+    if args.prepare_only:
+        check_package(root, sums)
+        print("Package verified.", file=sys.stderr)
+        print(f"Build and run with {shlex.quote(folder + '/run')}", file=sys.stderr)
+        return
     print(f"Edit {args.into / 'src/main.rt'}", file=sys.stderr)
     print(f"Run again with {shlex.quote(folder + '/run')}", file=sys.stderr, flush=True)
     launch(root, sums)
