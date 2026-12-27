@@ -1,0 +1,289 @@
+{
+  "archive_sha256": "f1ecdc1814fddd3ff02cfa924f12291a0688de87d0cc965645829d0b8e71a5c8",
+  "commit": "2dbd7bc9f84077218a4e8b1dec98fcdb47c830e9",
+  "compiler_sha256": "e8176fbd06b545bd372dbf97a25433d407733f1bdaee8c187b86d8427c0b8809",
+  "facade_sha256": "2b8dd1755dbd160479a3dd5e9bde44bc9db4d037873e15a8a7b0b60eeb177bac",
+  "files_checked": 1351,
+  "mismatches": [],
+  "modules": {
+    "baseline": [
+      {
+        "exit": 53,
+        "expected": 53,
+        "image_sha256": "c5cce80ab143bc4d9486532747329ccffb7cfced84251c6cdc68baa3e872dc40"
+      },
+      {
+        "exit": 55,
+        "expected": 55,
+        "image_sha256": "2f5eb5ad401a6dd0f51f8038d0967aadffca68bf82f16da2647e846d8d21d73d"
+      },
+      {
+        "exit": 55,
+        "expected": 55,
+        "image_sha256": "2f5eb5ad401a6dd0f51f8038d0967aadffca68bf82f16da2647e846d8d21d73d"
+      },
+      {
+        "exit": 53,
+        "expected": 53,
+        "image_sha256": "c5cce80ab143bc4d9486532747329ccffb7cfced84251c6cdc68baa3e872dc40"
+      }
+    ],
+    "incremental": [
+      {
+        "exit": 53,
+        "expected": 53,
+        "image_sha256": "c5cce80ab143bc4d9486532747329ccffb7cfced84251c6cdc68baa3e872dc40"
+      },
+      {
+        "exit": 55,
+        "expected": 55,
+        "image_sha256": "2f5eb5ad401a6dd0f51f8038d0967aadffca68bf82f16da2647e846d8d21d73d"
+      },
+      {
+        "exit": 55,
+        "expected": 55,
+        "image_sha256": "2f5eb5ad401a6dd0f51f8038d0967aadffca68bf82f16da2647e846d8d21d73d"
+      },
+      {
+        "exit": 53,
+        "expected": 53,
+        "image_sha256": "c5cce80ab143bc4d9486532747329ccffb7cfced84251c6cdc68baa3e872dc40"
+      }
+    ],
+    "optimized": [
+      {
+        "exit": 53,
+        "expected": 53,
+        "image_sha256": "0682ca3d2e451f42ea93dee13d16edc81e2e9e8dd7390219769def9e63b6f501"
+      },
+      {
+        "exit": 55,
+        "expected": 55,
+        "image_sha256": "cdfd12e036a5ce1c891c6d535af7e3106e898e5e5fc1b10a6511bb2710dfc902"
+      },
+      {
+        "exit": 55,
+        "expected": 55,
+        "image_sha256": "cdfd12e036a5ce1c891c6d535af7e3106e898e5e5fc1b10a6511bb2710dfc902"
+      },
+      {
+        "exit": 53,
+        "expected": 53,
+        "image_sha256": "0682ca3d2e451f42ea93dee13d16edc81e2e9e8dd7390219769def9e63b6f501"
+      }
+    ]
+  },
+  "phase": "complete",
+  "platform": {
+    "differences": [],
+    "stderr_empty": true,
+    "stdout_sha256": "e0289924e1f603abeefad2ffa7db6ade3351b73076c414a9b0af87347575c12a"
+  },
+  "query": {
+    "exit": 0,
+    "matches": true
+  },
+  "schema": 1,
+  "selection": {
+    "baseline": [
+      {
+        "exit": 71,
+        "expected": 71,
+        "image_sha256": "745826c26d56b3d2e2f29a943d75e8853dba677f6c4b420818e8f5b4815b7995"
+      },
+      {
+        "exit": 71,
+        "expected": 71,
+        "image_sha256": "745826c26d56b3d2e2f29a943d75e8853dba677f6c4b420818e8f5b4815b7995"
+      },
+      {
+        "exit": 73,
+        "expected": 73,
+        "image_sha256": "6fcd4a4176de3882e0135c4a80aa2855f39e35ee6bf6922d944be22d0b501a99"
+      },
+      {
+        "exit": 73,
+        "expected": 73,
+        "image_sha256": "6fcd4a4176de3882e0135c4a80aa2855f39e35ee6bf6922d944be22d0b501a99"
+      },
+      {
+        "exit": 71,
+        "expected": 71,
+        "image_sha256": "745826c26d56b3d2e2f29a943d75e8853dba677f6c4b420818e8f5b4815b7995"
+      }
+    ],
+    "incremental": [
+      {
+        "exit": 71,
+        "expected": 71,
+        "image_sha256": "745826c26d56b3d2e2f29a943d75e8853dba677f6c4b420818e8f5b4815b7995"
+      },
+      {
+        "exit": 71,
+        "expected": 71,
+        "image_sha256": "745826c26d56b3d2e2f29a943d75e8853dba677f6c4b420818e8f5b4815b7995"
+      },
+      {
+        "exit": 73,
+        "expected": 73,
+        "image_sha256": "6fcd4a4176de3882e0135c4a80aa2855f39e35ee6bf6922d944be22d0b501a99"
+      },
+      {
+        "exit": 73,
+        "expected": 73,
+        "image_sha256": "6fcd4a4176de3882e0135c4a80aa2855f39e35ee6bf6922d944be22d0b501a99"
+      },
+      {
+        "exit": 71,
+        "expected": 71,
+        "image_sha256": "745826c26d56b3d2e2f29a943d75e8853dba677f6c4b420818e8f5b4815b7995"
+      }
+    ],
+    "optimized": [
+      {
+        "exit": 71,
+        "expected": 71,
+        "image_sha256": "83349d53b593e472bd321293d85587f21e928a406bafc3f64b4e5365b17ae0af"
+      },
+      {
+        "exit": 71,
+        "expected": 71,
+        "image_sha256": "83349d53b593e472bd321293d85587f21e928a406bafc3f64b4e5365b17ae0af"
+      },
+      {
+        "exit": 73,
+        "expected": 73,
+        "image_sha256": "03050325956402022b3459bafaef0b8630765ec6a3bbc0e90aad79d7e41d0833"
+      },
+      {
+        "exit": 73,
+        "expected": 73,
+        "image_sha256": "03050325956402022b3459bafaef0b8630765ec6a3bbc0e90aad79d7e41d0833"
+      },
+      {
+        "exit": 71,
+        "expected": 71,
+        "image_sha256": "83349d53b593e472bd321293d85587f21e928a406bafc3f64b4e5365b17ae0af"
+      }
+    ]
+  },
+  "sibling_recovery": {
+    "baseline": [
+      {
+        "diagnostic": "none",
+        "executable": true,
+        "exit": 17,
+        "expected": 17,
+        "image_sha256": "6bfff3c3af221f8b8cff0bfb5fc3d106089cb961c6ffb0a5c2176b3364175b6f",
+        "matches": true,
+        "retained": false,
+        "status": "ok",
+        "step": "plain"
+      },
+      {
+        "diagnostic": "missing-mac",
+        "executable": false,
+        "exit": null,
+        "expected": null,
+        "image_sha256": null,
+        "matches": true,
+        "retained": false,
+        "status": "failed",
+        "step": "add-linux"
+      },
+      {
+        "diagnostic": "none",
+        "executable": true,
+        "exit": 53,
+        "expected": 53,
+        "image_sha256": "c5cce80ab143bc4d9486532747329ccffb7cfced84251c6cdc68baa3e872dc40",
+        "matches": true,
+        "retained": false,
+        "status": "ok",
+        "step": "add-mac"
+      },
+      {
+        "diagnostic": "missing-mac",
+        "executable": false,
+        "exit": null,
+        "expected": null,
+        "image_sha256": null,
+        "matches": true,
+        "retained": false,
+        "status": "failed",
+        "step": "remove-mac"
+      },
+      {
+        "diagnostic": "none",
+        "executable": true,
+        "exit": 17,
+        "expected": 17,
+        "image_sha256": "6bfff3c3af221f8b8cff0bfb5fc3d106089cb961c6ffb0a5c2176b3364175b6f",
+        "matches": true,
+        "retained": false,
+        "status": "ok",
+        "step": "remove-linux"
+      }
+    ],
+    "incremental": [
+      {
+        "diagnostic": "none",
+        "executable": true,
+        "exit": 17,
+        "expected": 17,
+        "image_sha256": "6bfff3c3af221f8b8cff0bfb5fc3d106089cb961c6ffb0a5c2176b3364175b6f",
+        "matches": true,
+        "retained": false,
+        "status": "ok",
+        "step": "plain"
+      },
+      {
+        "diagnostic": "missing-mac",
+        "executable": false,
+        "exit": null,
+        "expected": null,
+        "image_sha256": null,
+        "matches": true,
+        "retained": false,
+        "status": "failed",
+        "step": "add-linux"
+      },
+      {
+        "diagnostic": "none",
+        "executable": true,
+        "exit": 53,
+        "expected": 53,
+        "image_sha256": "c5cce80ab143bc4d9486532747329ccffb7cfced84251c6cdc68baa3e872dc40",
+        "matches": true,
+        "retained": false,
+        "status": "ok",
+        "step": "add-mac"
+      },
+      {
+        "diagnostic": "missing-mac",
+        "executable": false,
+        "exit": null,
+        "expected": null,
+        "image_sha256": null,
+        "matches": true,
+        "retained": false,
+        "status": "failed",
+        "step": "remove-mac"
+      },
+      {
+        "diagnostic": "none",
+        "executable": true,
+        "exit": 17,
+        "expected": 17,
+        "image_sha256": "6bfff3c3af221f8b8cff0bfb5fc3d106089cb961c6ffb0a5c2176b3364175b6f",
+        "matches": true,
+        "retained": false,
+        "status": "ok",
+        "step": "remove-linux"
+      }
+    ]
+  },
+  "source_sha256": "0c846f2cbd060c5c32fd7465a77aca53efcbecd195ad933717ba31e65f946a93",
+  "status": "passed",
+  "version": "0.1.0-ci"
+}
