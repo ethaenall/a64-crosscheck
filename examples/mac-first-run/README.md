@@ -37,7 +37,7 @@ GitHub lists [the download](https://github.com/rattle-foundation/rattle/actions/
 To keep a copy for later, you can use this **instead of** the build command above. It downloads the pinned archive, saves it under `rattle-ready`, extracts the package and checks the installation. It stops before running the compiler or the demo.
 
 ```sh
-/usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py --download --prepare-only --into rattle-ready
+/usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py --download --prepare-only --into rattle-ready &&
 ./rattle-ready/run --check-package
 ```
 
@@ -72,7 +72,7 @@ After `--download`, keep two files together for your own offline use. You can mo
 From the parent of `rattle-demo`, run
 
 ```sh
-./rattle-demo/run --new rattle-offline
+./rattle-demo/run --new rattle-offline &&
 ./rattle-offline/run
 ```
 
@@ -83,7 +83,7 @@ If the transfer lost execute permissions, use `/usr/bin/python3 -IB ./rattle-dem
 **An older launcher or a tarball without a launcher?** With the checkout above, use
 
 ```sh
-/usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py rattle-demo/rattle-aarch64-macos.tar.gz --into rattle-offline --prepare-only
+/usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py rattle-demo/rattle-aarch64-macos.tar.gz --into rattle-offline --prepare-only &&
 ./rattle-offline/run
 ```
 
@@ -115,7 +115,7 @@ For a normal run it uses the package’s `build.sh` to rebuild one file in a fre
 The launcher works with Apple’s Python 3.9. For the full project workflow, use Python 3.11 or later with the generated `Rattle.json`. This direct command uses your normal environment, skips the launcher’s checks and can reuse builds under `target/`. It can also cache compiler information in `~/.cache/cargo-rattle/`.
 
 ```sh
-cd rattle-demo
+cd rattle-demo &&
 python3 -IB rattle-aarch64-macos/cargo-rattle run --compiler "$PWD/rattle-aarch64-macos"
 ```
 
