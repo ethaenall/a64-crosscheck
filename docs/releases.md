@@ -14,6 +14,25 @@ This offline check unpacks into a temporary directory without running the downlo
 
 Omit `--hosted-report` to check the announced version against the archive alone. Without either option, inspection still compares the download to a previous manifest. The [preview command](#recheck-a-mac-preview) also accepts `--expected-version "$VERSION"` and checks the version and, with `--compare-install`, the full package identity before running packaged tools.
 
+## Compare two Mac builds
+
+Use Python 3.11 or newer on macOS or Linux. Obtain the two archives and their SHA-256 digests from separate build records. Set `A` and `B` to distinct regular files and pass the digests in the same order. Use the same announced commit and version for both.
+
+```sh
+python3 -IB candidate/compare_archives.py "$A" "$B" \
+    --sha256 "$SHA_A" "$SHA_B" --commit "$COMMIT" --expected-version "$VERSION"
+```
+
+The command checks both packages offline. It never runs their contents. Exit 0 means the archives match byte for byte. Exit 2 means the inputs failed validation, including two names for the same file. On exit 1, read `difference` in the JSON output.
+
+| Value | What changed |
+|---|---|
+| `files` | File names or contents. The count includes `SHA256SUMS` itself. |
+| `tar` | The extracted files match, but the uncompressed streams differ. Check order, metadata and padding. |
+| `gzip` | The uncompressed streams match. Check compression settings, headers and trailing bytes. |
+
+Keep the two build records with the result. Identical downloads alone cannot establish that the compiler was built twice or that either archive came from the release builder.
+
 ## Install and measure
 
 Use the current source for archive checks. The v0.1.0 archive script could overlook an extra status sent with the last incremental reply, as [PrivacyOnion reported](https://github.com/rattle-foundation/rattle/pull/610#pullrequestreview-6512419414). The [regression test](../candidate/test_incremental_replies.py) sends both replies in one write. The wheel and the separate differential runner do not use this reader.

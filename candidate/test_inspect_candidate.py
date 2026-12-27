@@ -16,7 +16,7 @@ import manifest
 import rattle_macos_archive as archive
 
 
-class Release(unittest.TestCase):
+class PackageFixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -62,6 +62,8 @@ class Release(unittest.TestCase):
                            source_sha256=sha256(files["hello.rt"]).hexdigest())
         self.report.write_text(json.dumps(self.hosted))
 
+
+class Release(PackageFixture):
     def test_a_matching_ci_kit_and_report_are_not_the_release(self):
         self.assertEqual(inspector.inspect(*self.args)["observed"]["version"], self.version)
         with self.assertRaisesRegex(ValueError, "version"):
