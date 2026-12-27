@@ -50,6 +50,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.13"
+      - name: Compare Mac target fixtures with native Rust
+        if: runner.os == 'macOS'
+        env:
+          A64_REQUIRE_RUST: "1"
+          RUSTUP_AUTO_INSTALL: "0"
+        run: |
+          rustc --version
+          python3 -IB candidate/test_target_reference.py -v
       - name: Check hardware and native controls
         run: |
           python3 -c "import platform; assert platform.machine() in ('arm64','aarch64')"

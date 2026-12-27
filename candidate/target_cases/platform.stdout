@@ -1,0 +1,4 @@
+arch=aarch64 os=macos family=unix
+dylib=[lib][.dylib][dylib]
+exe=[][]
+nametoolong=63

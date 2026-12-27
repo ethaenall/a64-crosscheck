@@ -1,0 +1,8 @@
+use std::env::consts;
+fn main() {
+    println!("arch={} os={} family={}", consts::ARCH, consts::OS, consts::FAMILY);
+    println!("dylib=[{}][{}][{}]", consts::DLL_PREFIX, consts::DLL_SUFFIX, consts::DLL_EXTENSION);
+    println!("exe=[{}][{}]", consts::EXE_SUFFIX, consts::EXE_EXTENSION);
+    let code = std::fs::File::open("a".repeat(4096)).err().unwrap().raw_os_error().unwrap();
+    println!("nametoolong={}", code);
+}

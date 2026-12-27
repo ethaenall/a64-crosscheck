@@ -18,6 +18,30 @@ The archive verifier checks each file and the build metadata, marks a disposable
 
 Use a quiet machine with the same OS, power settings and workload. Startup measures `rattle --version`. Compile time includes building the packaged example via `build.sh`. Discard the first run and keep every subsequent raw sample. The comparison recomputes medians and compares every later report against the first. It exits 1 if a median exceeds both a 50% increase and the noise allowance (20 ms startup or 500 ms compilation), or the absolute limit of 1 s or 60 s respectively. Malformed, duplicate or mismatched reports exit 2. Rerun a flagged build before attributing it to a code change.
 
+## Check the Mac target
+
+A compiler can emit an ARM64 Mach-O file while choosing a Linux branch in the source. Run this separate check on a **trusted** Foundation archive with the same native Mac prerequisites and independently verified digest and commit as above. It executes the compiler and its outputs in a temporary directory. It needs no Rattle checkout or network access.
+
+```sh
+python3 -IB candidate/verify_target.py "$ARCHIVE" \
+    --commit "$COMMIT" --sha256 "$SHA256" > target.json
+```
+
+Exit 0 means every comparison passed. Exit 1 means a comparison disagreed. Read `mismatches` and the per-mode edit history. Exit 2 means the check could not finish. Look at `phase` and `reason` for an invalid archive, unsupported host, build failure or execution error. The report omits private paths and raw diagnostics.
+
+| Check | Expected on Apple silicon |
+|---|---|
+| `--print cfg --target arm64-macos` | aarch64, macos, apple, unix family and the unix flag |
+| [Conditional code](../candidate/target_cases/selection.rs) | 71 → 71 → 73 → 73 → 71. Change only the Linux branch, then the Mac branch, then undo each edit in order. |
+| [Module choice](../candidate/verify_target.py) | 53 → 55 → 55 → 53. Edit the Mac file, edit the generic file, then restore the Mac file. The root source stays untouched. |
+| [Packaged standard library](../candidate/target_cases/platform.rt) | Eight platform constants and the raw error number for opening an overlong filename must match [native Rust output](../candidate/target_cases/platform.stdout) byte for byte. |
+
+The two edit sequences run in baseline, optimized and incremental modes. Each incremental sequence keeps one compiler alive and deletes the executable before each rebuild. The package's `build.sh` builds the library example once. These are concrete checks of unproved programs.
+
+On the [Foundation CI build at 15c09945](https://github.com/rattle-foundation/rattle/actions/runs/51959052333), all three modes returned 19 → 61 → 61 → 19 → 19 for conditional code and 17 → 17 → 29 → 29 for modules. The library reported x86-64 Linux, `.so` and error 36. Native Rust reported Apple silicon macOS, `.dylib` and error 63. That build predates [Foundation #717](https://github.com/rattle-foundation/rattle/pull/717).
+
+To check the reference independently on Apple silicon, run `A64_REQUIRE_RUST=1 python3 -IB candidate/test_target_reference.py -v` with native Rust installed. The Mac CI job runs this command. It builds the library fixture and the five conditional variants from scratch. Rattle-specific module selection and the actual archive still require the command above.
+
 ## Review a new compiler
 
 1. Inspect the trusted download without executing it. The following command checks the supplied digest, file set and declared source revision and lists differences from the previous manifest.
