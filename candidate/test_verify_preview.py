@@ -36,8 +36,10 @@ class Preview(unittest.TestCase):
         self.args = [str(self.kit), "--commit", "a" * 40, "--sha256", "d" * 64]
         self.raw = None
 
-    def exercise(self, code, *, compare=True, fail=False, env=None):
+    def exercise(self, code, *, compare=True, fail=False, env=None, project=False):
         args = self.args.copy()
+        if project:
+            args.append("--project-edits")
         if compare:
             self.report.write_text(self.raw if self.raw is not None else json.dumps(self.hosted))
             args += ["--compare-install", str(self.report)]
@@ -129,6 +131,28 @@ class Preview(unittest.TestCase):
             for field in preview.IDENTITY:
                 with self.subTest(field=field), patch.dict(run, {field: "changed"}):
                     self.exercise(2)
+
+    def test_project_edit_mismatch_is_independent_of_install_and_target(self):
+        def issue(kit, work, report):
+            self.assertTrue(kit.parent.is_dir())
+            report.update(step="complete", mismatches=["added/debug"])
+        with patch.object(preview.project_edits, "exercise", side_effect=issue) as probe:
+            self.exercise(0)
+            probe.assert_not_called()
+            result = self.exercise(1, project=True)
+            self.assertTrue(result["install"]["matches_reference"])
+            self.assertEqual(result["target"]["status"], "passed")
+            self.assertEqual(result["project"]["mismatches"], ["added/debug"])
+            self.hosted["compiler_sha256"] = "0" * 64
+            self.assertEqual(self.exercise(2, project=True)["phase"], "comparison")
+            probe.assert_called_once()
+
+    def test_failed_project_keeps_the_install_result(self):
+        with patch.object(preview.project_edits, "exercise", side_effect=ValueError("private")):
+            result = self.exercise(2, project=True)
+        self.assertEqual(result["phase"], "project")
+        self.assertTrue(result["install"]["matches_reference"])
+        self.assertEqual(self.targets, 0)
 
     def test_no_execution_with_loader_override(self):
         self.assertEqual(self.exercise(2, env={"DYLD_LIBRARY_PATH": "/tmp"})["phase"], "setup")

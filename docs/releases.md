@@ -32,11 +32,30 @@ Use a successful five-sample report from the same archive and install test suite
 
 | Exit | What to check |
 |---|---|
-| 0 | The installation and target cases passed. If supplied, the reference also matched. |
-| 1 | Read `target.mismatches` and `install` separately. A changed list of checks gives `command_list`. A different exit code on the same list gives `exit_code`. The first difference is numbered from 1. |
+| 0 | All requested checks passed. If supplied, the reference also matched. |
+| 1 | Read `target.mismatches`, `install` and, if requested, `project.mismatches` separately. A changed list of checks gives `command_list`. A different exit code on the same list gives `exit_code`. The first difference is numbered from 1. |
 | 2 | The run was incomplete. Check `phase`, then `install_phase` or `target.phase` for the failing step. An invalid or unrelated reference also stops the check. |
 
 For example, on [Foundation 15c09945](https://github.com/rattle-foundation/rattle/actions/runs/51959052333) all 72 installation outcomes matched between an M5 Pro and the hosted virtual M1. The combined check still exited 1. The target tests below show why.
+
+### Test edits in a Cargo project
+
+Add `--project-edits` to the preview command to exercise the packaged `cargo-rattle` driver. This runs 21 extra commands after creating a separate project and home. These commands stay out of the hosted install comparison. They use the first extraction, so the second extraction still starts clean.
+
+The program prints a value from a sibling module. Its root file stays unchanged throughout.
+
+| Edit | Expected behavior |
+|---|---|
+| Start with `pick.rt`, then add `pick.arm64-macos.rt` | Both debug and release switch from 17 to 53. Repeating either run reuses its executable. |
+| Replace 53 with 55 while preserving file size and modification time | Both executables print 55. |
+| Introduce a type error in the Mac module | `check` and both runs exit 101 and identify the Mac file. Neither run prints stale output. |
+| Repair the Mac module and break the generic file | The check succeeds and both runs print 55. |
+| Move an unused variable between modules | `check --warnings deny` fails twice for the Mac warning, ignores the inactive generic warning and reports it once the Mac file is removed. |
+| Repair the remaining file | The warning check succeeds and both runs print 17 again. |
+
+The verifier checks the driver’s forwarded text and independently launches each successful build. It checks the executable’s architecture, deployment target, signature, raw stdout, stderr and exit status. The driver’s text comparison normalizes line endings. The executable’s byte comparison does not.
+
+Read `project.mismatches` for failed cases and `project.cases` for exit codes, output comparisons and diagnostic categories. For an incomplete project run, check `project.step`. The verifier only exposes known fixture values and diagnostic labels. A changed diagnostic format can cause a mismatch, so inspect the local reproduction before attributing one to the compiler.
 
 ## Check the Mac target
 

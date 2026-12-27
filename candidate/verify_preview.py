@@ -17,6 +17,7 @@ import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rattle_macos_archive as archive
 import verify_target as target
+import project_edits
 
 IDENTITY = ("archive_sha256", "commit", "version", "compiler_sha256", "facade_sha256",
             "source_sha256", "files_checked")
@@ -79,7 +80,7 @@ def compare_commands(actual, expected):
     return summary
 
 
-def check(path, checksum, commit, compare=None):
+def check(path, checksum, commit, compare=None, *, project=False):
     result = {"schema": "a64-crosscheck.mac-preview.v1", "status": "error", "phase": "setup"}
     try:
         if sys.platform != "darwin" or platform.machine() != "arm64" or sys.version_info < (3, 11):
@@ -102,16 +103,20 @@ def check(path, checksum, commit, compare=None):
         install = {"schema": archive.SCHEMA, "phase": "download", "commands": [], "timings": {}}
         args = argparse.Namespace(archive=path, sha256=checksum, commit=commit, samples=5, baseline=None)
         with tempfile.TemporaryDirectory(prefix="Preview Ω ") as tmp:
-            archive.verify(args, Path(tmp).resolve(), install)
-        actual = outcomes(install)
-        result["machine"] = local_machine(install["machine"])
-        summary = {"commands": len(actual), "expected_errors": sum(code != 0 for _, _, code in actual)}
-        result["install"] = summary
-        if compare is not None:
-            result["phase"] = "comparison"
-            if not same_package(reference, install):
-                raise ValueError("inconsistent package identity")
-            summary.update(compare_commands(actual, expected))
+            root = Path(tmp).resolve()
+            archive.verify(args, root, install)
+            actual = outcomes(install)
+            result["machine"] = local_machine(install["machine"])
+            summary = {"commands": len(actual), "expected_errors": sum(code != 0 for _, _, code in actual)}
+            result["install"] = summary
+            if compare is not None:
+                result["phase"] = "comparison"
+                if not same_package(reference, install):
+                    raise ValueError("inconsistent package identity")
+                summary.update(compare_commands(actual, expected))
+            if project:
+                result.update(phase="project", project={})
+                project_edits.exercise(root / archive.NAME, root / "Edits Ω", result["project"])
 
         # A new extraction prevents build cache or home state from carrying over.
         result["phase"] = "target"
@@ -123,6 +128,8 @@ def check(path, checksum, commit, compare=None):
                 or not same_package(install, checked)):
             raise ValueError("inconsistent target run")
         passed = checked["status"] == "passed" and summary.get("matches_reference", True)
+        if project:
+            passed = passed and not result["project"]["mismatches"]
         result.update(phase="complete", status="passed" if passed else "mismatch")
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, EOFError,
             tarfile.TarError, zlib.error, subprocess.SubprocessError) as exc:
@@ -139,8 +146,10 @@ def main(argv=None):
     parser.add_argument("--commit", required=True)
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--compare-install", type=Path, help="five-sample archive report for the same build")
+    parser.add_argument("--project-edits", action="store_true",
+                        help="also change target-specific modules in a packaged cargo-rattle project")
     args = parser.parse_args(argv)
-    report = check(args.archive, args.sha256, args.commit, args.compare_install)
+    report = check(args.archive, args.sha256, args.commit, args.compare_install, project=args.project_edits)
     print(json.dumps(report, indent=2, sort_keys=True))
     return {"passed": 0, "mismatch": 1, "error": 2}[report["status"]]
 
