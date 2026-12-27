@@ -112,6 +112,8 @@ The [proof guide](proofs/README.md) gives the exact theorem, the address assumpt
 
 The earlier [compiler verification guide](compiler/README.md) follows a proved Rattle program into its signed Mach-O executable. A Lean theorem checks the linked distance function for all unsigned 64-bit input pairs. Nine concrete callers and a full-width native comparison exercise the result on hardware. [Local evidence](results/compiler.md)
 
+The [Darwin errno check](conformance/errno/README.md) follows two copies of a lookup in a Foundation Mac compiler. Lean checks both branch paths for every 64-bit input. An Apple silicon probe checks the same 136 bytes at both alignments and catches three deliberately introduced faults.
+
 ## Check the ARM64 backend
 
 The [backend guide](backend/README.md) covers the 119 instruction encoders, five fixed words and a smaller set of execution and linker proofs. It includes two proposed fixes for signed conversions in checked Rattle code. The [results](results/backend.md) distinguish the formal claims from assembler, interpreter and hardware tests.

@@ -97,6 +97,12 @@ jobs:
       - name: Replay the aligned stack proof and its negative controls
         if: runner.os == 'Linux'
         run: python3 proofs/verify.py --open models/open-aligned --live --fresh --controls "$RUNNER_TEMP/live.json"
+      - name: Replay both Darwin errno lookups and their proof controls
+        if: runner.os == 'Linux'
+        run: python3 -IBu conformance/errno/verify.py --open models/open-aligned --controls --fresh
+      - name: Check the linked errno bytes on Apple silicon
+        if: runner.os == 'macOS'
+        run: python3 -IB conformance/errno/run.py
       - name: Replay compiler output and negative controls
         run: python3 -IBu candidate/replay.py models/foundation
       - name: Replay the earlier linked distance function on both pinned models

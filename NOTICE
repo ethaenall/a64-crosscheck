@@ -2,6 +2,12 @@ A64 Crosscheck
 Copyright 2026 Ethan (@ethaenall) and contributors
 Apache License, Version 2.0
 
+The conformance/errno example transcribes the inline table and seven
+instructions from the Foundation 15c09945 Apple silicon compiler, and
+adapts the byte oracle from @ethaenall's Foundation PR #507. It adds a
+separate Lean execution proof and assembly probe. Source links and
+the Open Rattle model revision are in conformance/errno/README.md.
+
 This suite adapts the whole-function test by Ethan (@ethaenall) in
 rattle-foundation/rattle PR #293, commit 095b38a1a808492948baca57355d38a45358d9ab.
 https://github.com/rattle-foundation/rattle/pull/293

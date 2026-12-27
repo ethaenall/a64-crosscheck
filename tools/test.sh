@@ -10,3 +10,4 @@ for folder in tests proofs compiler compiler/reader backend backend/source backe
   python3 -m unittest discover -s "$folder"
 done
 python3 -IB candidate/matrix.py candidate/evidence
+python3 -IB -m unittest discover -s conformance/errno
