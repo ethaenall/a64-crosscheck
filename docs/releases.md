@@ -81,6 +81,20 @@ On the [Foundation CI build at 15c09945](https://github.com/rattle-foundation/ra
 
 To check the reference independently on Apple silicon, run `A64_REQUIRE_RUST=1 python3 -IB candidate/test_target_reference.py -v` with native Rust installed. The Mac CI job runs this command. It builds the library fixture and the five conditional variants from scratch. Rattle-specific module selection and the actual archive still require the command above.
 
+### Check recovery after a missing Mac module
+
+Add `--sibling-recovery` to the `verify_target.py` command above to test the [rule proposed in Foundation #717](https://github.com/rattle-foundation/rattle/pull/717). This experiment is opt-in while that rule is under review. It leaves `main.rt` and `pick.rt` unchanged. Each edit runs through one live incremental compiler and a fresh baseline build.
+
+| Files beside `pick.rt` | Expected result |
+|---|---|
+| None | Exit 17 |
+| Add `pick.aarch64-linux.rt` | Name the missing Mac file and remove the previous executable |
+| Add `pick.arm64-macos.rt` | Exit 53 |
+| Remove the Mac file | Report the missing file again and remove the executable |
+| Remove the Linux file | Exit 17 |
+
+Read the two histories in `sibling_recovery`. Each refusal must name `pick.arm64-macos.rt` in the proposed diagnostic. A different error, an extra error or a leftover executable fails the check. Each successful build must produce a signed ARM64 executable that returns the expected value. A mismatch in both modes alone cannot isolate an incremental cache bug.
+
 ## Review a new compiler
 
 1. Inspect the trusted download without executing it. The following command checks the supplied digest, file set and declared source revision and lists differences from the previous manifest.

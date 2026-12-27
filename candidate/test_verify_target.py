@@ -142,6 +142,39 @@ class Target(unittest.TestCase):
                     observe.assert_not_called()
                     self.assertEqual((report["status"], report["phase"]), ("error", "binaries"))
 
+    def test_optional_recovery_can_fail_an_otherwise_passing_archive(self):
+        def launcher(name, argv):
+            return completed("\t@loader_path/libantt_facade.dylib (" if name == "linkage" else "arm64")
+
+        def passed(kit, root, env, report):
+            report.update(phase="complete", status="passed", mismatches=[])
+
+        rows = {mode: [dict(step=s[0], matches=True) for s in target.sibling_recovery.STEPS]
+                for mode in ("baseline", "incremental")}
+        args = ["verify_target.py", "test.tgz", "--sha256", "0" * 64, "--commit", "a" * 40]
+
+        def run(code):
+            output = io.StringIO()
+            with patch.object(sys, "argv", args), contextlib.redirect_stdout(output):
+                self.assertEqual(target.main(), code)
+            return json.loads(output.getvalue())
+
+        with patch.object(sys, "platform", "darwin"), patch.object(target.platform, "machine", return_value="arm64"), \
+                patch.dict(os.environ, {}, clear=True), patch.object(target.archive, "unpack", return_value=self.kit), \
+                patch.object(target.archive, "inspect_package", return_value={}), \
+                patch.object(target.archive, "runner", return_value=launcher), patch.object(target.cases, "native"), \
+                patch.object(target, "observe", passed), patch.object(target.sibling_recovery, "run", return_value=rows) as probe:
+            self.assertNotIn("sibling_recovery", run(0))
+            probe.assert_not_called()
+            args.append("--sibling-recovery")
+            self.assertEqual(run(0)["status"], "passed")
+            rows["incremental"][1]["matches"] = False
+            self.assertEqual(run(1)["mismatches"], ["sibling_recovery/incremental"])
+            rows["incremental"].pop()
+            self.assertEqual(run(2)["phase"], "sibling_recovery")
+            rows.pop("incremental")
+            self.assertEqual(run(2)["status"], "error")
+
     def test_cli_separates_mismatch_from_bad_input(self):
         args = ["verify_target.py", "demo.tgz", "--commit", "a" * 40, "--sha256", "0" * 64]
         for status, code in [("passed", 0), ("mismatch", 1), ("error", 2)]:

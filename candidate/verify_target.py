@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 import differential
 import rattle_macos_archive as archive
 import rattle_macos_cases as cases
+import sibling_recovery
 
 FIXTURES = ROOT / "target_cases"
 CFG = ('target_arch="aarch64"', 'target_family="unix"', 'target_os="macos"',
@@ -126,7 +127,7 @@ def observe(kit, work, env, report):
                   status="mismatch" if mismatches else "passed")
 
 
-def check(path, checksum, commit):
+def check(path, checksum, commit, *, recovery=False):
     report = {"schema": 1, "status": "error", "phase": "setup"}
     try:
         if sys.platform != "darwin" or platform.machine() != "arm64" or sys.version_info < (3, 11):
@@ -152,6 +153,20 @@ def check(path, checksum, commit):
             if "\t@loader_path/libantt_facade.dylib (" not in linkage.stdout:
                 raise ValueError("expected adjacent facade")
             observe(kit, root, env, report)
+            if recovery:
+                report["phase"] = "sibling_recovery"
+                report["sibling_recovery"] = sibling_recovery.run(kit, root, env)
+                runs = report["sibling_recovery"]
+                steps = [s[0] for s in sibling_recovery.STEPS]
+                if set(runs) != {"baseline", "incremental"}:
+                    raise ValueError("missing build mode")
+                for mode, rows in runs.items():
+                    if [row["step"] for row in rows] != steps:
+                        raise ValueError("incomplete module edit sequence")
+                    if not all(row["matches"] for row in rows):
+                        report["mismatches"].append(f"sibling_recovery/{mode}")
+                        report["status"] = "mismatch"
+                report["phase"] = "complete"
     except (OSError, ValueError, RuntimeError, EOFError, tarfile.TarError, zlib.error, subprocess.SubprocessError) as exc:
         report.update(status="error", reason=type(exc).__name__)
     return report
@@ -162,8 +177,10 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("--sha256", required=True, help="independently verified archive digest")
     parser.add_argument("--commit", required=True, help="full Foundation source commit")
+    parser.add_argument("--sibling-recovery", action="store_true",
+                        help="also test the proposed missing Mac module rule from Foundation #717")
     args = parser.parse_args()
-    report = check(args.archive, args.sha256, args.commit)
+    report = check(args.archive, args.sha256, args.commit, recovery=args.sibling_recovery)
     print(json.dumps(report, indent=2, sort_keys=True))
     return {"passed": 0, "mismatch": 1, "error": 2}[report["status"]]
 
