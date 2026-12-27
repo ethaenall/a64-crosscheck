@@ -11,6 +11,10 @@
 - A call executes its suffix in a new frame, then adds X1 after returning without changing the callee's flags. [`eval_iterative`](Mixed/Loop.lean) proves that accumulating all those additions at the end, as the Python evaluator does, gives the same result, flags and step count.
 - [`legacy_correct`](foundation/Legacy.lean) recovers the entire earlier [Foundation #293](https://github.com/rattle-foundation/rattle/pull/293) guarantee without any new assumptions. The old programs have identical encodings, stack requirements, values and flags. Their step counts equal their image lengths.
 
+### What the call itself preserves
+
+[`bl16_step`](Mixed/Call.lean) starts with an arbitrary state that fetches `0x94000004` at the current PC. One step advances PC by 16 bytes and sets X30 to the original PC plus 4, with both addresses computed modulo 2⁶⁴. [`bl16_preserves`](Mixed/Call.lean) makes the unchanged flags, other register slots, SP, code and memory explicit. The step ends before the target instruction is fetched. The [native probe](../conformance/bl/) observes the offsets and flags separately on ARM64.
+
 ### Why signed overflow matters
 
 Consider `vl`, which compares X0 with X1 and skips a decrement when X0 is signed less than X1. Both examples overflow when subtracting. Reading the sign bit alone would choose the wrong path in each case.
@@ -24,7 +28,7 @@ Consider `vl`, which compares X0 with X1 and skips a decrement when X0 is signed
 
 ## Reproduce from the source checkout
 
-Use Python 3.9 or newer and the pinned Lean 4.33.1 toolchain with Lake. Use trusted local trees at the [tested revisions](../results/README.md). No project patch is required. From the suite root run
+Use Python 3.9 or newer and the pinned Lean 4.33.1 toolchain with Lake. Use trusted local trees at the revisions in the [CI workflow](../.github/workflows/check.yml). The [earlier results](../results/README.md) reference the pins used for those runs. No project patch is required. From the suite root run
 
 ```sh
 OPEN=/path/to/open-rattle
@@ -36,7 +40,7 @@ python3 proofs/verify.py --open "$OPEN" --foundation "$FOUNDATION" --fresh --con
 Supply either project or both. The verifier copies Lean sources into temporary directories and builds the selected proof modules, original model tests and reader with warnings treated as errors. It runs `leanchecker` on every proof module and audits key theorems for axiom dependencies. The only permitted dependencies are Lean's standard `propext`, `Classical.choice` and `Quot.sound`.
 
 - `--fresh` also replays all imported declarations from an empty kernel environment.
-- `--controls` changes five rules in temporary copies, one at a time. Each changed specification must build successfully. Then the branch proof must fail in the expected lemma. The clean specification is restored and rechecked.
+- `--controls` changes five rules in temporary copies, one at a time. Each changed specification must build successfully. Then the branch proof must fail in the expected lemma. The verifier also changes the BL rule in a temporary copy of each model. Clearing Z and linking to PC + 8 must each build and then fail at the equality in `bl16_step`. It restores and rechecks the clean sources.
 - `--live` requires native ARM64 and a C compiler. It captures the requested schedule again, checks the original addresses before discarding them and requires byte-identical portable results. A plain replay uses synthetic addresses.
 
 With no recording arguments, the driver uses the 1,024-case sample. To reproduce the larger comparison, generate the three recordings using the [run commands](../README.md) and [dimensions](../results/README.md). Give each run a separate `--record` path, then use

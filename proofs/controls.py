@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Reject a wrong branch specification only after it successfully builds."""
+"""Reject faulty branch specifications and call models only after they build."""
 import re
 import subprocess
 
@@ -38,4 +38,45 @@ def controls(project, build):
     finally:
         source.write_text(spec, encoding="utf-8")
     build(project, "lake", "build", "Mixed.Prefix")
+    build(project, *command)
+    call_controls(project, build)
+
+
+def call_controls(project, build):
+    """Corrupt only the BL rule of the temporary model, one effect at a time."""
+    source = project / "A64/Exec.lean"
+    original = source.read_text(encoding="utf-8")
+    rules = re.findall(r"^ +\| \.bl imm => .*", original, re.M)
+    if len(rules) != 1 or original.count(rules[0]) != 1:
+        raise ValueError("expected one BL rule")
+    rule = rules[0]
+    proof = (project / "test/Mixed/Call.lean").read_text(encoding="utf-8").splitlines()
+    step = next(i for i, line in enumerate(proof) if line.startswith("theorem bl16_step "))
+    end = next(i for i, line in enumerate(proof) if line.startswith("theorem bl16_preserves "))
+    expected = [i + 1 for i in range(step, end) if proof[i].strip() == "rfl"]
+    if len(expected) != 1:
+        raise ValueError("expected one definitional equality in bl16_step")
+
+    command = ["lake", "env", "lean", "-DwarningAsError=true", "test/Mixed/Call.lean"]
+    build(project, *command)
+    try:
+        for name, old, new in (
+            ("BL clears Z", "{ s with pc :=", "{ s with flags := { s.flags with z := false }, pc :="),
+            ("BL links to PC + 8", "(s.pc + 4)", "(s.pc + 8)"),
+        ):
+            if rule.count(old) != 1:
+                raise ValueError(f"ambiguous control: {name}")
+            source.write_text(original.replace(rule, rule.replace(old, new)), encoding="utf-8")
+            build(project, "lake", "build", "A64")
+            result = subprocess.run(command, cwd=project, text=True, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, timeout=120)
+            errors = re.findall(r"^test/Mixed/Call\.lean:(\d+):\d+: error: Tactic `rfl` failed",
+                                result.stdout, re.M)
+            if (result.returncode != 1 or errors != [str(expected[0])]
+                    or result.stdout.count("error:") != 1):
+                raise RuntimeError(f"wrong or missing rejection for {name}\n{result.stdout[:500]}")
+            print(f"REJECTED {project.name}: {name}", flush=True)
+    finally:
+        source.write_text(original, encoding="utf-8")
+        build(project, "lake", "build", "A64")
     build(project, *command)

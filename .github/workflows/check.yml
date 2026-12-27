@@ -55,6 +55,8 @@ jobs:
           python3 -c "import platform; assert platform.machine() in ('arm64','aarch64')"
           python3 -m unittest discover -s tests
           python3 -m a64check run --functions 32 --inputs 32 --record "$RUNNER_TEMP/live.json"
+      - name: Check BL +16 and the flag-clearing control on all 16 inputs
+        run: python3 -IB conformance/bl/run.py
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: rattle-foundation/rattle

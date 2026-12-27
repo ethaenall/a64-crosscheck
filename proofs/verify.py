@@ -40,6 +40,7 @@ name = "a64-crosscheck"
 root = "Crosscheck"
 """
 COMMON = (
+    "bl16_decode", "bl16_step", "bl16_preserves",
     "replay_correct", "image_size", "image_correct", "correct", "noEarlyReturn", "budget", "eval_iterative",
     "emit_words", "pack_unpack", "unpack_pack", "plus_correct", "minus_correct",
     "cmp_eq", "cmp_lt", "cmp_cs", "prefix_correct", "frame", "loadedImage",
@@ -93,7 +94,7 @@ def audit(project, flavor, fresh):
     modules = {f"Mixed.{p.stem}" for p in (project / "test/Mixed").glob("*.lean")}
     if set(re.findall(r"^replaying (Mixed\.\w+)$", replay, re.M)) != modules:
         raise ValueError("incomplete module replay")
-    imports = "import Mixed.Replay\nimport Mixed.Loop\n"
+    imports = "import Mixed.Call\nimport Mixed.Replay\nimport Mixed.Loop\n"
     names = COMMON
     if flavor == "foundation":
         imports += "import Mixed.Legacy\n"
@@ -152,7 +153,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--open", type=Path, help="Open Rattle checkout or arm64-model")
     parser.add_argument("--foundation", type=Path, help="Foundation checkout or arm64-model")
-    parser.add_argument("--controls", action="store_true", help="also reject five wrong specifications")
+    parser.add_argument("--controls", action="store_true", help="also reject five branch errors and two faulty BL models")
     parser.add_argument("--fresh", action="store_true", help="also replay all imported constants")
     parser.add_argument("--live", action="store_true", help="recapture on ARM64 and verify live addresses")
     parser.add_argument("recordings", type=Path, nargs="*", help="default is the bundled sample")

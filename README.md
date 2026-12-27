@@ -30,6 +30,8 @@ An ARM64 call can reach the right address and still leave the wrong flags for a 
 * [Rattle Foundation #654](https://github.com/rattle-foundation/rattle/pull/654) keeps a copy of the runner in its tree. [Mac](https://github.com/rattle-foundation/rattle/actions/runs/51957273691/job/160642340438) and [Linux](https://github.com/rattle-foundation/rattle/actions/runs/51957273691/job/160642340677) each compared native ARM64 results with Python and Lean across 19,644 model steps. When the Linux job made `BL` clear the zero flag in the model, the first input to function 16 produced NZCV 11 instead of 15.
 * [Open Rattle #2040](https://github.com/openrattleorg/rattle/pull/2040) replays the recorded instructions and outcomes in Lean without needing ARM64 hardware. The [model test](https://github.com/openrattleorg/rattle/actions/runs/51955676420/job/160637405386) caught a deliberately incorrect carry rule.
 
+[Inspect the call in function 16](conformance/bl/). Run `python3 -IB conformance/bl/run.py` on ARM64 macOS or Linux to check all 16 flag inputs at the call site, inside the callee and after return. The control callee clears Z after the entry measurement.
+
 ## About the Mac example
 
 [Edit and run a native program](examples/mac-first-run/) with Apple’s Command Line Tools on macOS 15 or later. The [launcher](https://github.com/ethaenall/a64-crosscheck/blob/5175ccc371f1ea1093ed6100144c9a103ce6ab19/examples/mac-first-run/try-mac.py) checks a specific experimental Foundation package before use. GitHub lists the download for expiry on January 2, 2027. The launcher saves the verified archive so you can make new projects offline. The example skips proofs and ships separately from 0.1.1.
