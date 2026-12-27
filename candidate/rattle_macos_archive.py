@@ -169,24 +169,74 @@ def runner(work, env, records):
 # Broad CI ceilings catch stalls. A baseline from the same model of Mac can
 # detect smaller changes, with a fixed noise allowance for each measurement.
 BUDGETS = {"startup": (1000, 20), "compile": (60000, 500)}
+SAMPLE_COUNTS = range(3, 12, 2)
+
+
+def parse_report(raw):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate report field")
+            result[key] = value
+        return result
+
+    report = json.loads(raw, object_pairs_hook=unique)
+    if not isinstance(report, dict):
+        raise ValueError("expected a report object")
+    return report
+
+
+def check_timings(report):
+    """Reconcile both summaries with the timed commands in measurement order."""
+    timings, commands = report.get("timings"), report.get("commands")
+    if not isinstance(timings, dict) or not isinstance(commands, list):
+        raise ValueError("expected timings and commands")
+    expected = []
+    for name in BUDGETS:
+        summary = timings.get(name)
+        samples = summary.get("samples_ms") if isinstance(summary, dict) else None
+        if (not isinstance(samples, list) or len(samples) not in SAMPLE_COUNTS
+                or any(type(x) not in (int, float) or not 0 < x <= 120000 for x in samples)):
+            raise ValueError("invalid samples for " + name)
+        median = summary.get("median_ms")
+        if type(median) not in (int, float) or median != statistics.median(samples):
+            raise ValueError("incorrect median for " + name)
+        expected.append((name + "-warmup", None))
+        expected.extend((f"{name}-{i}", ms) for i, ms in enumerate(samples, 1))
+    if len(timings["startup"]["samples_ms"]) != len(timings["compile"]["samples_ms"]):
+        raise ValueError("startup and compile sample counts differ")
+
+    observed = []
+    for command in commands:
+        if not isinstance(command, dict) or not isinstance(command.get("name"), str):
+            raise ValueError("invalid commands in timing report")
+        label = command["name"]
+        # Ignore helper commands such as compile-1-signature and compile-1-run.
+        if not re.fullmatch(r"(startup|compile)-(warmup|[0-9]+)", label):
+            continue
+        ms = command.get("ms")
+        if (command.get("expected") != "success" or type(command.get("exit")) is not int or command["exit"] != 0
+                or type(ms) not in (int, float) or not 0 < ms <= 120000):
+            raise ValueError("invalid timing commands at " + label)
+        observed.append((label, None if label.endswith("-warmup") else ms))
+    if observed != expected:
+        raise ValueError("timing commands do not match recorded samples")
 
 
 def compare(report, baseline):
+    check_timings(report)
     if baseline is not None:
         if (not isinstance(baseline, dict) or baseline.get("status") != "passed"
-                or any(k not in baseline or baseline[k] != report[k] for k in ("schema", "machine", "source_sha256"))
-                or not isinstance(baseline.get("timings"), dict)):
+                or baseline.get("phase") != "complete" or type(baseline.get("schema")) is not int
+                or any(k not in baseline or baseline[k] != report[k] for k in ("schema", "machine", "source_sha256"))):
             raise ValueError("baseline must be a passing report for the same machine type, OS and example")
+        check_timings(baseline)
     slow = []
     for name, (limit, noise) in BUDGETS.items():
         measured = report["timings"][name]
         if baseline is not None:
-            previous = baseline["timings"].get(name)
-            samples = previous.get("samples_ms") if isinstance(previous, dict) else None
-            if (not isinstance(samples, list) or len(samples) < 3
-                    or any(type(x) not in (int, float) or not 0 < x <= 120000 for x in samples)):
-                raise ValueError(f"bad baseline samples for {name}")
-            median = statistics.median(samples)
+            median = baseline["timings"][name]["median_ms"]
             measured["baseline_ms"] = median
             limit = min(limit, max(median * 1.5, median + noise))
         measured["limit_ms"] = round(limit, 3)
@@ -292,7 +342,7 @@ def verify(args, root, report):
     report["phase"] = "projects"
     rattle_macos_cases.exercise(package, work, run)
     report["phase"] = "performance"
-    baseline = json.loads(args.baseline.read_text(encoding="utf-8")) if args.baseline else None
+    baseline = parse_report(args.baseline.read_bytes()) if args.baseline else None
     compare(report, baseline)
     report.update(status="passed", phase="complete")
 
@@ -303,7 +353,7 @@ def main(argv=None):
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--sha256", help="also match this trusted digest against the .sha256 file")
     parser.add_argument("--commit", help="expected full source commit")
-    parser.add_argument("--samples", type=int, choices=range(3, 12, 2), default=5)
+    parser.add_argument("--samples", type=int, choices=SAMPLE_COUNTS, default=5)
     parser.add_argument("--baseline", type=Path, help="a passing JSON report from comparable hardware")
     args = parser.parse_args(argv)
     report = {"schema": SCHEMA, "status": "failed", "phase": "download", "commands": [],
