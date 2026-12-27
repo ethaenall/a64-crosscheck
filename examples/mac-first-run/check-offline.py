@@ -59,6 +59,25 @@ class OfflineSetup(unittest.TestCase):
             self.assertEqual(ok.returncode, 0, ok.stderr)
             self.assertEqual(ok.stdout, "")
             self.assertIn("Package verified.", ok.stderr)
+            # Start again with only the saved pair. Never trust a fixture
+            # outside this process and never copy the edited project.
+            pair = work / "offline"
+            pair.mkdir()
+            (pair / "run").write_bytes((project / "run").read_bytes())
+            archive.rename(pair / archive.name)
+            fresh = work / "second project"
+            launch = runpy.run_path(str(pair / "run"))
+            with patch.object(sys, "argv", [str(pair / "run"), "--new", str(fresh)]):
+                with self.assertRaisesRegex(SystemExit, "Archive SHA-256 mismatch"):
+                    launch["main"]()
+                self.assertFalse(fresh.exists())
+                with patch.dict(launch["PINS"], pin, clear=True), redirect_stderr(StringIO()) as log:
+                    launch["main"]()
+                self.assertIn("Package verified.", log.getvalue())
+            self.assertEqual(digest(fresh / archive.name), digest(pair / archive.name))
+            self.assertEqual(digest(fresh / "run"), digest(pair / "run"))
+            self.assertEqual((fresh / "src/main.rt").read_bytes(), b"placeholder\n")
+
             (project / kit.name / "hello.rt").write_bytes(b"changed\n")
             bad = recheck()
             self.assertNotEqual(bad.returncode, 0)

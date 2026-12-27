@@ -168,6 +168,96 @@ test "$PWD" -ef "$TMPDIR"
         self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.command(SCRIPT, saved).stdout, HELLO)
 
+    def test_pair_restores_a_pristine_project_and_can_move_again(self):
+        self.command(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        self.src.write_text("keep my unfinished edit")
+        (self.project / "private.txt").write_text("not a starter file")
+        backup = self.project / TOOL["TARBALL"]
+        shutil.copyfile(ARCHIVE, backup)
+        self.assertIn("--new", self.command(self.launcher, "--help").stdout)
+        name = "L'été Ω"
+        result = self.command(self.launcher, "--new", name)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("Package verified.", result.stderr)
+        self.assertNotIn("nothing was proved", result.stderr)
+        folder = self.work / name
+        self.assertIn(shlex.quote("./" + name + "/run"), result.stderr)
+        self.assertEqual((folder / "src/main.rt").read_bytes(), (self.tools / "hello.rt").read_bytes())
+        self.assertFalse((folder / "private.txt").exists())
+        self.assertEqual(self.src.read_text(), "keep my unfinished edit")
+        self.assertEqual((folder / backup.name).stat().st_mode & 0o777, 0o600)
+        self.assertEqual((folder / backup.name).read_bytes(), backup.read_bytes())
+        self.assertIn("already exists", self.command(self.launcher, "--new", name, success=False).stderr)
+        kit = self.work / "saved pair"
+        kit.mkdir()
+        for f in ("run", backup.name):
+            (folder / f).rename(kit / f)
+        self.command(kit / "run", "--new", "from-pair")
+        self.assertEqual(self.command(self.work / "from-pair/run").stdout, HELLO)
+
+    def test_backup_is_checked_before_a_new_project_is_created(self):
+        self.command(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        backup = self.project / TOOL["TARBALL"]
+
+        def reject(message):
+            failed = self.command(self.launcher, "--new", "next", success=False)
+            self.assertIn(message, failed.stderr)
+            self.assertFalse((self.work / "next").exists())
+
+        reject(backup.name)
+        backup.write_bytes(b"invalid")
+        reject("SHA-256 mismatch")
+        shutil.copyfile(ARCHIVE, backup)
+        self.command("/usr/bin/xattr", "-w", "com.apple.quarantine", "0083;00000000;Tryout;", backup)
+        reject("quarantined")
+        self.assertIn("com.apple.quarantine", self.command("/usr/bin/xattr", backup).stdout)
+        self.assertIn("Package verified.", self.command(self.launcher, "--check-package").stderr)
+
+    @unittest.skipUnless(CURRENT and EARLIER, "supply both archives")
+    def test_new_project_requires_backup_of_the_original_build(self):
+        self.command(SCRIPT, CURRENT, "--prepare-only", "--into", self.project.name)
+        shutil.copyfile(EARLIER, self.project / TOOL["TARBALL"])
+        failed = self.command(self.launcher, "--new", "wrong", success=False)
+        self.assertIn("different build", failed.stderr)
+        self.assertFalse((self.work / "wrong").exists())
+
+    def test_new_project_cannot_modify_an_installed_compiler(self):
+        self.command(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        shutil.copyfile(ARCHIVE, self.project / TOOL["TARBALL"])
+        link = self.work / "link"
+        link.symlink_to(self.tools)
+        for folder in (self.tools, link):
+            target = folder / "another"
+            result = self.command(self.launcher, "--new", target, success=False)
+            self.assertIn("outside the compiler", result.stderr)
+            self.assertFalse(target.exists())
+        self.command(self.launcher, "--check-package")
+
+    def test_warn_if_a_mac_module_could_be_ignored(self):
+        self.command(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        self.src.write_text('mod pick;\n#[unconfined]\nfn main() { println!("{}", pick::value()); }\n')
+        self.src.with_name("pick.rt").write_text("pub fn value() -> u32 { 17 }\n")
+        plain = self.command(self.launcher)
+        self.assertEqual(plain.stdout, "17\n")
+        self.assertNotIn("may ignore", plain.stderr)
+        self.src.with_name("pick.arm64-macos.rt").write_text("pub fn value() -> u32 { 53 }\n")
+        paired = self.command(self.launcher)
+        self.assertIn("may ignore", paired.stderr)
+        self.assertIn(".arm64-macos.rt", paired.stderr)
+        self.src.with_name("pick.arm64-macos.rt").unlink()
+        self.src.write_text('mod platform;\n#[unconfined]\nfn main() { println!("{}", platform::choice()); }\n')
+        self.src.with_name("platform.rs").write_text(
+            '#[cfg(target_os = "macos")]\npub fn choice() -> u32 { 71 }\n'
+            '#[cfg(target_os = "linux")]\npub fn choice() -> u32 { 19 }\n')
+        self.assertIn("Linux code", self.command(self.launcher).stderr)
+
+    def test_missing_parent_before_download(self):
+        result = self.command(SCRIPT, "--download", "--into", "missing/child", success=False)
+        self.assertIn("parent folder", result.stderr)
+        self.assertIn("missing", result.stderr)
+        self.assertNotIn("Downloading", result.stderr)
+        self.assertFalse((self.work / "missing").exists())
+
     def test_prepare_and_recheck_without_running_package_code(self):
         # Run each audit in its own interpreter. Reject a build even if its
         # output is suppressed, and require the installed file checks to run.
@@ -193,6 +283,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         verify(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
         self.src.write_text("fn main() { let x: u32 = true; }\n")
         verify(self.launcher, "--check-package")
+        shutil.copyfile(ARCHIVE, self.project / TOOL["TARBALL"])
+        verify(self.launcher, "--new", "from-backup")
         self.assertIn("expected `u32`", self.command(self.launcher, success=False).stderr)
         self.src.write_text('fn main() { println!("edited"); }\n')
         self.assertEqual(self.command(self.launcher).stdout, "edited\n")
