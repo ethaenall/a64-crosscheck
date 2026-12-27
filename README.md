@@ -32,7 +32,7 @@ An ARM64 call can reach the right address and still leave the wrong flags for a 
 
 ## About the Mac example
 
-[Edit and run a native program](examples/mac-first-run/) with Apple’s Command Line Tools on macOS 15 or later. The [launcher](https://github.com/ethaenall/a64-crosscheck/blob/bdd83b6d91eb79498b731fcd04fb3e93a2e77c1e/examples/mac-first-run/try-mac.py) checks a specific experimental Foundation package before use. GitHub lists the download for expiry on January 2, 2027. The launcher saves the verified archive so you can make new projects offline. To check the package before running the compiler, use [`--prepare-only`](examples/mac-first-run/#check-the-package-before-running-the-compiler). The example skips proofs and ships separately from 0.1.1.
+[Edit and run a native program](examples/mac-first-run/) with Apple’s Command Line Tools on macOS 15 or later. The [launcher](https://github.com/ethaenall/a64-crosscheck/blob/44e13d47547184fe6888aef0af6575bc6f17e411/examples/mac-first-run/try-mac.py) checks a specific experimental Foundation package before use. GitHub lists the download for expiry on January 2, 2027. Keep the generated `run` and its archive together. [Create another project offline](examples/mac-first-run/#make-another-project-offline) with `./rattle-demo/run --new second-demo`. Keep the example in plain `.rt` files. These experimental builds can pick the wrong platform module. To check the package before running the compiler, use [`--prepare-only`](examples/mac-first-run/#check-the-package-before-running-the-compiler). The example skips proofs and ships separately from 0.1.1.
 
 ## Try the recording
 

@@ -1,6 +1,6 @@
 # Run Rattle on an Apple silicon Mac
 
-You’ll need macOS 15 or later, a native Terminal and Apple’s Command Line Tools. For the first download, sign in to the GitHub CLI with an account that can read [Foundation’s Mac build](https://github.com/rattle-foundation/rattle/actions/runs/51918299342). If you already have the example and a [saved archive](#make-another-project-offline), you can work offline.
+You’ll need macOS 15 or later, a native Terminal and Apple’s Command Line Tools. For the first download, sign in to the GitHub CLI with an account that can read [Foundation’s Mac build](https://github.com/rattle-foundation/rattle/actions/runs/51918299342). Already saved the launcher and compiler? [Start offline](#make-another-project-offline).
 
 **This compiler is experimental and skips proofs.** Review the [launcher](try-mac.py) and the build before running them. Your program runs with your account’s file permissions. If macOS marks a file as quarantined, stop and check its source. The launcher leaves quarantine in place.
 
@@ -11,7 +11,7 @@ In a fresh folder, check out the scripts, license and credits at the reviewed co
 ```sh
 (
   set -eu
-  revision=bdd83b6d91eb79498b731fcd04fb3e93a2e77c1e
+  revision=44e13d47547184fe6888aef0af6575bc6f17e411
   git clone --filter=blob:none --no-checkout https://github.com/ethaenall/a64-crosscheck.git a64-tryout
   cd a64-tryout
   git sparse-checkout set --no-cone '/examples/mac-first-run/*.py' '/LICENSE' '/NOTICE'
@@ -47,6 +47,8 @@ Both commands should print **`Package verified.`** The second command works offl
 
 ## Try an edit
 
+**Keep your edits in plain `.rt` files.** Both pinned builds chose `pick.rt` even when `pick.arm64-macos.rt` was present. The default build also chose the Linux branch of a Rust module on Apple silicon. The launcher warns if it sees a `.rs` or `.arm64-macos.rt` file under `src`. It still runs your program. The warning does not check which branch ran.
+
 Open `rattle-demo/src/main.rt`. Replace the greeting inside `main` with these two lines.
 
 ```rattle
@@ -62,14 +64,30 @@ The compiler points at `true`. Replace it with `42`, save and rerun. Expect **`T
 
 ## Make another project offline
 
-Keep `a64-tryout` and `rattle-demo/rattle-aarch64-macos.tar.gz` together if you want to set up another project later. This creates a fresh example without contacting GitHub.
+After `--download`, keep two files together for your own offline use. You can move them to a folder without the rest of the project.
+
+* `rattle-demo/run`
+* `rattle-demo/rattle-aarch64-macos.tar.gz`
+
+From the parent of `rattle-demo`, run
 
 ```sh
-/usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py rattle-demo/rattle-aarch64-macos.tar.gz --into rattle-offline
+./rattle-demo/run --new rattle-offline
 ./rattle-offline/run
 ```
 
-You can substitute the path to either supported archive. A local install leaves your original file in place. Once installed, `./run` uses the extracted compiler. The archive and compiler are excluded from Git in the generated project.
+The first command checks the archive against the original build, sets up a fresh greeting, checks the installation and stops. It copies the launcher and archive so you can repeat this from the new folder. Your edits stay in the old project. Each new project needs space for the compiler plus about 41 MB for the archive. The second command compiles and prints **`Hello from Rattle on macOS`**.
+
+If the transfer lost execute permissions, use `/usr/bin/python3 -IB ./rattle-demo/run --new rattle-offline`. Stop if macOS flags a file as quarantined.
+
+**An older launcher or a tarball without a launcher?** With the checkout above, use
+
+```sh
+/usr/bin/python3 -IB a64-tryout/examples/mac-first-run/try-mac.py rattle-demo/rattle-aarch64-macos.tar.gz --into rattle-offline --prepare-only
+./rattle-offline/run
+```
+
+You can substitute the path to either supported archive. A local install leaves that file in place. To use `--new` later, copy the same archive beside the generated `run` under its original name. The archive and extracted compiler are excluded from Git in the project.
 
 ## If setup stops
 
