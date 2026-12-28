@@ -15,30 +15,31 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rattle_macos_archive as archive
+import verify_preview as preview
 
 BLOCK = 1 << 20
 MAX_COMPRESSED = 256 * BLOCK
 MAX_EXPANDED = 1152 * BLOCK
 
 
-def snapshot(path, dest, checksum):
+def snapshot(path, dest, checksum, *, limit=MAX_COMPRESSED):
     """Keep the bytes we checked. Never reopen a supplied path to inspect them."""
     if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_NONBLOCK"):
         raise ValueError("requires POSIX file flags")
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(path, flags), "rb") as src, dest.open("xb") as out:
         info = os.fstat(src.fileno())
-        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_COMPRESSED:
-            raise ValueError("invalid archive")
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= limit:
+            raise ValueError("invalid file")
         remaining = info.st_size
         while remaining:
             data = src.read(min(BLOCK, remaining))
             if not data:
-                raise ValueError("short archive")
+                raise ValueError("short file")
             out.write(data)
             remaining -= len(data)
         if src.read(1):
-            raise ValueError("archive grew")
+            raise ValueError("file grew")
     if archive.sha(dest) != checksum:
         raise ValueError("wrong digest")
     return info
@@ -78,7 +79,30 @@ def inspect(path, root, checksum, commit, version):
     return dict(observed, archive_sha256=checksum, tar_sha256=tar_sha), files
 
 
-def compare(first, second, digests, commit, version):
+def compare_installs(root, reports, checksums, left, right):
+    paths = root / "first.json", root / "second.json"
+    a = snapshot(reports[0], paths[0], checksums[0], limit=BLOCK)
+    b = snapshot(reports[1], paths[1], checksums[1], limit=BLOCK)
+    if os.path.samestat(a, b):
+        raise ValueError("same report file")
+    runs = []
+    for path, package in zip(paths, (left, right)):
+        try:
+            ref, commands, _ = preview.read_reference(path, package["archive_sha256"], package["commit"])
+        except (KeyError, TypeError) as exc:
+            raise ValueError("invalid install report") from exc
+        if not preview.same_package(package, ref):
+            raise ValueError("report describes a different package")
+        if len({name for name, _, _ in commands}) != len(commands):
+            raise ValueError("duplicate command name")
+        runs.append(commands)
+    return dict(preview.compare_commands(runs[1], runs[0]), commands=len(runs[1]),
+                report_sha256=checksums)
+
+
+def compare(first, second, digests, commit, version, *, reports=None, checksums=None):
+    if (reports is None) != (checksums is None):
+        raise ValueError("provide both reports and both checksums")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         paths = root / "first.tgz", root / "second.tgz"
@@ -98,16 +122,23 @@ def compare(first, second, digests, commit, version):
             difference = "gzip"
         else:
             difference = None
+        extra = {}
+        if reports is not None:
+            install = compare_installs(root, reports, checksums, left, right)
+            extra["install"] = install
+            if not difference and not install["matches_reference"]:
+                difference = "commands"
         return {"schema": "a64-crosscheck.mac-archives.v1",
                 "status": "mismatch" if difference else "identical",
                 "difference": difference, "files_different": changed,
-                "first": left, "second": right}
+                "first": left, "second": right, **extra}
 
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         # argparse otherwise includes unknown arguments, which can be local paths.
-        super().error("provide two distinct, valid archives matching the digests, commit and version")
+        super().error("check both archives, digests, commit and version; "
+                      "optional install reports need matching packages and digests")
 
 
 def main(argv=None):
@@ -117,9 +148,14 @@ def main(argv=None):
     parser.add_argument("--sha256", nargs=2, required=True, metavar=("FIRST", "SECOND"))
     parser.add_argument("--commit", required=True)
     parser.add_argument("--expected-version", required=True)
+    parser.add_argument("--hosted-reports", type=Path, nargs=2, metavar=("FIRST", "SECOND"),
+                        help="compare two mac-report.json files in archive order")
+    parser.add_argument("--report-sha256", nargs=2, metavar=("FIRST", "SECOND"),
+                        help="required with --hosted-reports")
     args = parser.parse_args(argv)
     try:
-        report = compare(args.first, args.second, args.sha256, args.commit, args.expected_version)
+        report = compare(args.first, args.second, args.sha256, args.commit, args.expected_version,
+                         reports=args.hosted_reports, checksums=args.report_sha256)
     except (ValueError, OSError, EOFError, RecursionError, tarfile.TarError, zlib.error):
         parser.error("invalid archive pair")
     print(json.dumps(report, indent=2, sort_keys=True))

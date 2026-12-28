@@ -23,7 +23,7 @@ python3 -IB candidate/compare_archives.py "$A" "$B" \
     --sha256 "$SHA_A" "$SHA_B" --commit "$COMMIT" --expected-version "$VERSION"
 ```
 
-The command checks both packages offline. It never runs their contents. Exit 0 means the archives match byte for byte. Exit 2 means the inputs failed validation, including two names for the same file. On exit 1, read `difference` in the JSON output.
+The command checks both packages offline. It never runs their contents. For this command, exit 0 means the archives match byte for byte. Exit 2 means the inputs failed validation, including two names for the same file. On exit 1, read `difference` in the JSON output.
 
 | Value | What changed |
 |---|---|
@@ -32,6 +32,22 @@ The command checks both packages offline. It never runs their contents. Exit 0 m
 | `gzip` | The uncompressed streams match. Check compression settings, headers and trailing bytes. |
 
 Keep the two build records with the result. Identical downloads alone cannot establish that the compiler was built twice or that either archive came from the release builder.
+
+### Compare two install reports offline
+
+When each run also produced a `mac-report.json`, pass both reports and their recorded SHA-256 digests in archive order.
+
+```sh
+python3 -IB candidate/compare_archives.py "$A" "$B" \
+    --sha256 "$SHA_A" "$SHA_B" --commit "$COMMIT" --expected-version "$VERSION" \
+    --hosted-reports "$REPORT_A" "$REPORT_B" --report-sha256 "$REPORT_SHA_A" "$REPORT_SHA_B"
+```
+
+Each report must describe a completed, passing ARM64 install of its package. The reader checks the archive, compiler, library and sample source hashes, file count, commit and version. Use distinct regular report files up to 1 MiB each, with unique command names. Invalid inputs exit 2.
+
+Exit 0 now also requires the command names, expected outcomes and exit codes to match in order. If only the commands differ, the tool exits 1 with `difference: "commands"`. If the archives differ too, the archive difference takes priority. In both cases, `install.first_difference` gives the first differing command, counting from 1. The output omits command names, machine details, paths and timings.
+
+Two identical lists can both be incomplete. Check the reports against the intended test plan and retain the original run links. This comparison cannot establish who ran the commands or whether the compiler selected the right target.
 
 ## Install and measure
 
