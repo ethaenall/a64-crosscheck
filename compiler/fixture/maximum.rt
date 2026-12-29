@@ -1,0 +1,13 @@
+#![total]
+
+fn choose(a: u64, b: u64) -> u64
+    ensures { result ≡ a + (b - a) }
+{
+    if a < b { b } else { a }
+}
+
+fn main() -> u8
+    ensures { result ≡ 42 }
+{
+    if choose(61, 19) == 61 { 42 } else { 1 }
+}

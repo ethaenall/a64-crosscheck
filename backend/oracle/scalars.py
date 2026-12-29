@@ -62,7 +62,7 @@ def emit_body(emit, store):
             store()
 
     # Scratch at result slots 384..385. Byte 7 straddles the two cells.
-    emit("add x11, x2, #3072", 0x9130004b)
+    emit("add x11, x2, #3584", 0x9138004b)
     emit("stp x0, x1, [x11]", 0xa9000560)
     for op, reg, base in (("ldrb", "w", 0x3940), ("ldrsb", "x", 0x3980),
                           ("ldrsb", "w", 0x39c0), ("ldrh", "w", 0x7940),
@@ -82,7 +82,7 @@ def emit_body(emit, store):
     emit("ldr x9, [x11], #255", 0xf84ff569)
     store()
     emit("add x11, x11, #1", 0x9100056b)
-    emit("add x12, x2, #3072", 0x9130004c)
+    emit("add x12, x2, #3584", 0x9138004c)
     emit("sub x9, x11, x12", 0xcb0c0169)
     store()
     emit("stp x0, x1, [x11], #16", 0xa8810560)

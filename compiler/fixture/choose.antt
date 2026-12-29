@@ -1,0 +1,10 @@
+from RattleGenerated.Prelude use ThisTarget, inl, inr
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.choose_demo.crate.needs use choose-returns-goal, main-returns-goal
+
+pub choose-returns {𝓁} : choose-returns-goal {𝓁}
+choose-returns known = elim known.if-a-b.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ]
+
+pub main-returns {𝓁} : main-returns-goal {𝓁}
+main-returns known = grind_qf

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from oracle import integers as probe, scalars
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "compiler"))
-from reader.macho import adr_target, checked_words, conditional_target
+from reader.macho import adr_target, adrp_target, checked_words, conditional_target
 
 
 class IntegerTests(unittest.TestCase):
@@ -29,6 +29,17 @@ class IntegerTests(unittest.TestCase):
                     word = base + (delta % 16384) * 32 + delta % 32
                     if conditional_target(pc, word) != pc + 4 * delta:
                         self.fail(f"wrong test branch target for {word:#x}")
+
+    def test_adrp_signed_pages(self):
+        pc = 0x100000ffc
+        for pages in range(-(1 << 20), 1 << 20):
+            word = probe.adr(pages & 31, pages) | 0x80000000
+            if adrp_target(pc, word) != 0x100000000 + 4096 * pages:
+                self.fail(f"wrong ADRP for {pages} pages")
+        for pc, word in ((0, 0xf0ffffe9), (2**64 - 4, 0xb000000a),
+                         (4, 0x10000000), (3, 0x90000000)):
+            with self.assertRaises(ValueError):
+                adrp_target(pc, word)
 
     def test_adr_entire_displacement_space(self):
         pc = 0x200000
@@ -80,11 +91,24 @@ class IntegerTests(unittest.TestCase):
         self.assertEqual(rows, probe.inputs())
         self.assertEqual({f for _, _, f in rows}, set(range(16)))
         code, count = probe.program()
-        self.assertEqual((len(code), count), (610, 214))
+        self.assertEqual((len(code), count), (997, 337))
         self.assertEqual([w for _, w in code[:3]], [0xd51b4203, 0xa9bf7bfd, 0x910003fd])
         self.assertEqual([w for _, w in code[-3:]], [0xa8c17bfd, 0xd53b4200, 0xd65f03c0])
         self.assertEqual([w for asm, w in code if asm.startswith("blr")],
                          [0xd63f0200, 0xd63f03c0])
+
+    def test_extended_scalar_results(self):
+        # X0=0 with a negative W1 produces negative zero in FMUL.
+        values = tuple(probe.expected(0, 1 << 31, 15))
+        self.assertEqual(values[247], 1 << 63)
+        # The W form discards the high half, REV32 X reverses within both halves.
+        values = tuple(probe.expected(0x0102030405060708, 0, 0))
+        self.assertEqual(values[223], 0x08070605)
+        self.assertEqual(values[256], 0x0403020108070605)
+        # Compare two equal numbers, then observe ADCS at unsigned overflow.
+        values = tuple(probe.expected(probe.MASK, probe.MASK, 2))
+        self.assertEqual(values[266], 6 << 28)
+        self.assertEqual(values[271], 10 << 28)
 
     def test_both_widths_and_bit_indices(self):
         code, _ = probe.program()

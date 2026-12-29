@@ -68,7 +68,7 @@ def audit(project, flavor):
         modules.append(module)
         namespace = "Backend" if file.stem == "Fields" else module
         names.extend(f"{namespace}.{n}" for n in re.findall(r"^theorem (\w+)", text, re.M))
-    if len(modules) != 33 or len(names) != 642 or len(set(names)) != len(names):
+    if len(modules) != 44 or len(names) != 716 or len(set(names)) != len(names):
         raise ValueError(f"unexpected {len(modules)} modules and {len(names)} theorems")
     replay = run(project, "lake", "env", "leanchecker", "-v", "Backend")
     if set(re.findall(r"^replaying (Backend\.\w+)$", replay, re.M)) != set(modules):
@@ -131,11 +131,42 @@ MUTATIONS = (
     ("movz", "0xD280_0000", "0x5280_0000"),
     ("movn", "0x9280_0000", "0x1280_0000"),
     ("movk", "0xF280_0000", "0x7280_0000"),
+    ("adc_reg", "0x9A00_0000", "0x9B00_0000"),
+    ("adcs_reg", "0xBA00_0000", "0xBB00_0000"),
+    ("sbc_reg", "0xDA00_0000", "0xDB00_0000"),
+    ("sbcs_reg", "0xFA00_0000", "0xFB00_0000"),
+    ("mvn_reg", "0xAA20_03E0", "0xAB20_03E0"),
+    ("lslv32", "0x1AC0_2000", "0x1BC0_2000"),
+    ("mul", "0x9B00_7C00", "0x9A00_7C00"),
+    ("umulh", "0x9BC0_7C00", "0x9AC0_7C00"),
+    ("smulh", "0x9B40_7C00", "0x9A40_7C00"),
+    ("rbit", "0xDAC0_0000", "0xDBC0_0000"),
+    ("rev64", "0xDAC0_0C00", "0xDBC0_0C00"),
+    ("rev32", "0x5AC0_0800", "0x5BC0_0800"),
+    ("rev16", "0x5AC0_0400", "0x5BC0_0400"),
+    ("clz", "0xDAC0_1000", "0xDBC0_1000"),
+    ("stlr", "0x089F_FC00", "0x099F_FC00"),
+    ("ldar", "0x08DF_FC00", "0x09DF_FC00"),
+    ("stlxr", "0x0800_FC00", "0x0900_FC00"),
+    ("ldaxr", "0x085F_FC00", "0x095F_FC00"),
+    ("casal", "0x08E0_FC00", "0x09E0_FC00"),
+    ("ldaddal", "0x38E0_0000", "0x39E0_0000"),
+    ("ldclral", "0x38E0_1000", "0x39E0_1000"),
+    ("ldeoral", "0x38E0_2000", "0x39E0_2000"),
+    ("ldsetal", "0x38E0_3000", "0x39E0_3000"),
+    ("ldsmaxal", "0x38E0_4000", "0x39E0_4000"),
+    ("ldsminal", "0x38E0_5000", "0x39E0_5000"),
+    ("ldumaxal", "0x38E0_6000", "0x39E0_6000"),
+    ("lduminal", "0x38E0_7000", "0x39E0_7000"),
+    ("umov_b0", "0x0E01_3C00", "0x0F01_3C00"),
+    ("addv_8b", "0x0E31_B800", "0x0F31_B800"),
+    ("fmadd", "0x1F00_0000", "0x1E00_0000"),
+    ("fcmp", "0x1E20_2000", "0x1F20_2000"),
 )
 
 
 def _check_failures(case, names, result):
-    # FADD splits on its precision flag and CNT changes two bits. Both emit
+    # FADD, FMADD and FCMP split on precision and CNT changes two bits. Both emit
     # two contradictions, which could hide missing failures in a global tally.
     expected = {}
     for name in names:
@@ -145,7 +176,7 @@ def _check_failures(case, names, result):
             # Setting instruction bit 15 forces the low displacement bit high.
             expected[line] = ["offset_words[0] = true"]
         else:
-            expected[line] = ["False"] * (2 if name in ("fadd", "cnt_8b") else 1)
+            expected[line] = ["False"] * (2 if name in ("fadd", "cnt_8b", "fmadd", "fcmp") else 1)
     errors = list(re.finditer(r"^Challenge.lean:(\d+):\d+: error: (.*)$", result.stdout, re.M))
     if result.returncode != 1 or len(errors) != len(names):
         raise ValueError(f"unexpected mutation diagnostics\n{result.stdout[-900:]}")
@@ -156,7 +187,45 @@ def _check_failures(case, names, result):
             raise ValueError(f"unexpected mutation failure at {error[1]}: {error[2]} {goals}")
 
 
+# Flip a single bit in the claimed event, page, data or sign. Verify that
+# each original statement passes and each changed one fails on its own line.
+EFFECTS = (
+    ("System.parse 0xd5033bbf = some .dmbISH", "3bbf", "3abf"),
+    ("System.parse 0xd5033f5f = some .clear", "3f5f", "3f4f"),
+    ("Page.checked 9 0x1ffc 0x2000 = some (Page.encode 9 1)", "2000", "3000"),
+    ("Product.high true (-1) 2 = -1", "2", "0"),
+    ("Permute.value 0x100 .rev16 = 1", "100", "000"),
+    ("Logical.shifted 3 1 1 = 0x8000000000000000", "8000", "0000"),
+    ("Atomic.update .ldaddal 0 0xff 1 = 0", "ff", "fe"),
+    ("Atomic.update .ldsmaxal 0 0xff 1 = 1", "ff", "7f"),
+    ("Finite.binary .fadd false 0x3f800000 0x3f800000 = some 0x40000000", "4000", "4001"),
+    ("Backend.Vector.sum (Backend.Vector.counts 0xff) = 8", "0xff", "0xfe"),
+)
+
+
+def effect_controls(project):
+    for damaged in (False, True):
+        lines = ["import Backend.Machine", "open Backend"]
+        for statement, old, new in EFFECTS:
+            if bin(int(old, 16) ^ int(new, 16)).count("1") != 1:
+                raise ValueError("expected a single-bit effect control")
+            goal = statement.replace(old, new, 1) if damaged else statement
+            lines.extend([f"example : {goal} := by", "  decide +kernel"])
+        (project / "Effects.lean").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        result = subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "Effects.lean"],
+                                cwd=project, timeout=120, text=True, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT)
+        errors = re.findall(r"^Effects.lean:(\d+):2: error: Tactic `decide` proved", result.stdout, re.M)
+        count = len(EFFECTS) if damaged else 0
+        if (result.returncode != int(damaged) or result.stdout.count("error:") != count
+                or result.stdout.count("is false") != count
+                or sorted(map(int, errors)) != list(range(4, 4 + 2*count, 2))):
+            raise ValueError(f"unexpected effect diagnostics\n{result.stdout[-1200:]}")
+    print(f"PASS {len(EFFECTS)} damaged semantic proofs rejected on their expected lines", flush=True)
+
+
 def controls(project, text):
+    effect_controls(project)
     names = {name for name, _, _ in MUTATIONS}
     # Run a clean control in precisely the same environment before changing anything.
     spec = layouts.generate(encoder.parse(text), names)

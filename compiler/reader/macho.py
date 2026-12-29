@@ -129,6 +129,18 @@ def adr_target(pc: int, word: int) -> int:
     return target
 
 
+def adrp_target(pc: int, word: int) -> int:
+    """Resolve a signed 21-bit page displacement without wrapping the address space."""
+    _require(_address(pc) and type(word) is int and 0 <= word < 2**32
+             and word & 0x9f000000 == 0x90000000, "expected aligned ADRP")
+    pages = ((word >> 5) & 0x7ffff) * 4 + ((word >> 29) & 3)
+    if pages >= 1 << 20:
+        pages -= 1 << 21
+    target = (pc // 4096 + pages) * 4096
+    _require(0 <= target < 2**64, "ADRP target outside address space")
+    return target
+
+
 def conditional_target(pc: int, word: int) -> int:
     """Resolve CBZ/CBNZ and TBZ/TBNZ at their linked PC, in either width."""
     _require(_address(pc) and type(word) is int and 0 <= word < 2**32

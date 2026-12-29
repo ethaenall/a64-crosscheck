@@ -6,8 +6,9 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from build_cases import BASE, CASES, Image, extract, observations, replace_once
-from hardware.native import _pairs, _REVIEWED, exercise
+import choices
+from build_cases import BASE, CASES, Image, extract, observations, replace_once, run_images
+from hardware.native import _FUNCTIONS, _pairs, _REVIEWED, exercise
 
 
 def sample():
@@ -24,6 +25,34 @@ class TestInputs(unittest.TestCase):
         self.assertFalse({(a, b) for _, a, b, _ in CASES} - set(pairs))
         self.assertIn((0, (1 << 64) - 1), pairs)
         self.assertIn(((1 << 64) - 1, 0), pairs)
+
+    def test_choice_images_are_distinct_and_pinned(self):
+        images = [Image(name, a, b, 42, Path("absent"), "0" * 64, (0,) * 24,
+                        _FUNCTIONS[name][0], 10, BASE + 0x784)
+                  for name, a, b, _ in choices.CASES]
+        text = choices.observations(images)
+        for image, other in zip(images, images[::-1]):
+            self.assertIn(f"theorem words_{image.name}", text)
+            self.assertEqual(len(image.fn), 21)
+            with self.assertRaisesRegex(ValueError, "unreviewed"):
+                exercise(Path("absent"), list(other.fn), function=image.name)
+            for j in range(len(image.fn)):
+                body = list(image.fn)
+                body[j] ^= 1
+                with self.assertRaisesRegex(ValueError, "unreviewed"):
+                    exercise(Path("absent"), body, function=image.name)
+        for invalid in (images[::-1], images[:1], [replace(images[0], status=1), images[1]]):
+            with self.assertRaisesRegex(ValueError, "wrong choice cases"):
+                choices.observations(invalid)
+
+    @patch("build_cases.digest", return_value="0" * 64)
+    @patch("build_cases.subprocess.run")
+    @patch("builtins.print")
+    def test_report_distinguishes_callee_from_exit_status(self, output, run, _digest):
+        run.return_value.returncode = 42
+        run.return_value.stdout = run.return_value.stderr = b""
+        run_images([replace(sample()[0], name="minimum")], min)
+        self.assertIn("proved result 19, observed exit 42", output.call_args.args[0])
 
     def test_body_is_fixed_before_build(self):
         for i in range(len(_REVIEWED)):

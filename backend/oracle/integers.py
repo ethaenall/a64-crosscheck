@@ -7,7 +7,7 @@ import re
 import struct
 import subprocess
 
-from . import scalars
+from . import scalars, wave3
 
 SKIPPED = 1 + scalars.SKIPPED
 
@@ -63,6 +63,7 @@ def expected(x, y, flags=0):
         yield low
         yield signed(low, width) & MASK
     yield from scalars.expected(x, y, flags)
+    yield from wave3.expected(x, y, flags)
 
 
 def adr(rd, delta):
@@ -73,7 +74,7 @@ def adr(rd, delta):
 
 
 def program():
-    """Integer-only assembly, with independent words for the signed image check."""
+    """Bounded assembly, with independent words for the signed image check."""
     code = []
     count = 0
 
@@ -131,11 +132,12 @@ def program():
             emit(f"{name} x9, x0, #{r}, #{last}", base | (r << 16) | (last << 10))
             store()
     scalars.emit_body(emit, store)
+    wave3.emit_body(emit, store)
     emit("mov sp, x29", 0x910003bf)
     emit("ldp x29, x30, [sp], #16", 0xa8c17bfd)
     emit("mrs x0, nzcv", 0xd53b4200)
     emit("ret", 0xd65f03c0)
-    if count != len(tuple(expected(0, 0))) or count > 320:
+    if count != len(tuple(expected(0, 0))) or count * 8 > 3584 - 512:
         raise ValueError("inconsistent result layout")
     return code, count
 
@@ -170,11 +172,11 @@ def validate(rows, count, data):
 
 
 def verify(work):
-    from reader.macho import adr_target, checked_words, conditional_target, text_segment
+    from reader.macho import adr_target, adrp_target, checked_words, conditional_target, text_segment
 
     work.mkdir()
     code, count = program()
-    (work / "probe.s").write_text(".text\n.p2align 2\n.globl _probe\n_probe:\n" +
+    (work / "probe.s").write_text(".text\n.p2align 12\n.globl _probe\n_probe:\n" +
                                   "".join(f"  {asm}\n" for asm, _ in code), encoding="ascii")
     (work / "main.c").write_text(MAIN, encoding="ascii")
     binary = work / "integers"
@@ -185,6 +187,8 @@ def verify(work):
     symbols = subprocess.check_output(["/usr/bin/nm", binary], text=True, timeout=15)
     addr, = re.findall(r"^([0-9a-fA-F]+) T _probe$", symbols, re.M)
     start = int(addr, 16)
+    if start % 4096 or len(code) * 4 > 4096:
+        raise ValueError("probe must fit in one aligned 4 KiB page")
     checked_words(base, text, start, [w for _, w in code])
     words = struct.unpack_from(f"<{len(code)}I", text, start - base)
     for index, ((asm, _), word) in enumerate(zip(code, words)):
@@ -192,6 +196,9 @@ def verify(work):
             pc = start + 4 * index
             if conditional_target(pc, word) != pc + 8:
                 raise ValueError(f"wrong conditional target at {pc:#x}")
+        if asm.startswith("adrp "):
+            if adrp_target(start + 4 * index, word) != start + int(asm.split("#")[1]):
+                raise ValueError("wrong ADRP target")
         if asm.startswith("adr "):
             pc = start + 4 * index
             if adr_target(pc, word) != pc + int(asm.split("#")[1]):

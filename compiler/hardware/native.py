@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Run a fixed, reviewed Rattle distance body assembled into a Mac test executable."""
+"""Run fixed, reviewed Rattle bodies assembled into a Mac test executable."""
 from pathlib import Path
 import platform
 import random
@@ -22,6 +22,17 @@ _REVIEWED = (
 )
 
 
+_CHOICE = _REVIEWED[:8] + _REVIEWED[9:12] + (0x54000062,)
+_RESTORE = (0xa97ed3b3,) + _REVIEWED[-3:]
+_FUNCTIONS = {
+    "distance": (_REVIEWED, lambda a, b: abs(a - b)),
+    "minimum": (_CHOICE + (0xaa1303e9, 0x14000003, 0xaa1403e9, 0xaa1403f3, 0xaa1303e0)
+                + _RESTORE, min),
+    "maximum": (_CHOICE + (0xaa1403e9, 0x14000003, 0xaa1303e9, 0xaa1303f4, 0xaa1403e0)
+                + _RESTORE, max),
+}
+
+
 def _pairs():
     # Include both orders, equality, carries across each bit and wrap at 2**64.
     mask = (1 << 64) - 1
@@ -42,11 +53,12 @@ def _pairs():
         yield (a + 1) & mask, a
 
 
-def exercise(work: Path, words: list[int], required=()) -> int:
+def exercise(work: Path, words: list[int], required=(), *, function="distance") -> int:
     """Build in an empty private directory and check every full-width result."""
     body = tuple(words)
-    if any(type(w) is not int for w in body) or body != _REVIEWED:
-        raise ValueError("refusing to execute unreviewed distance instructions")
+    reviewed, expected = _FUNCTIONS[function]
+    if any(type(w) is not int for w in body) or body != reviewed:
+        raise ValueError(f"refusing to execute unreviewed {function} instructions")
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise RuntimeError("native distance checks require Apple silicon")
     work = work.resolve(strict=True)
@@ -91,7 +103,7 @@ def exercise(work: Path, words: list[int], required=()) -> int:
     data = bytearray()
     for a, b in _pairs():
         missing.discard((a, b))
-        data.extend(struct.pack("<QQQ", a, b, abs(a - b)))
+        data.extend(struct.pack("<QQQ", a, b, expected(a, b)))
     if missing:
         raise ValueError(f"unexercised main inputs {sorted(missing)}")
     count = len(data) // 24

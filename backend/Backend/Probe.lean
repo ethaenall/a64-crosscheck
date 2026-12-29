@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
-import Backend.Access
+import Backend.Machine
 import Mixed.Templates
 
 /-! Execute the checked Mach-O probe body between its NZCV setup and
@@ -35,18 +35,18 @@ private def observe (s t : State) (xs : List (Nat × Option Nat)) :=
     else xs
   | _ => xs
 
-def recorded : Nat → State → Option (State × List (Nat × Option Nat))
+def recorded : Nat → Machine.CPU → Option (Machine.CPU × List (Nat × Option Nat))
   | 0, s => some (s, [])
-  | n+1, s => Access.step s >>= fun t =>
-    (recorded n t).map fun (u, xs) => (u, observe s t xs)
+  | n+1, s => Machine.step s >>= fun t =>
+    (recorded n t).map fun (u, xs) => (u, observe s.bank.core t.bank.core xs)
 
-theorem recorded_run (n : Nat) (s : State) :
-    (recorded n s).map Prod.fst = Access.run n s := by
+theorem recorded_run (n : Nat) (s : Machine.CPU) :
+    (recorded n s).map Prod.fst = Machine.run n s := by
   induction n generalizing s with
   | zero => rfl
   | succ n ih =>
-    rw [recorded, Access.run]
-    cases Access.step s with
+    rw [recorded, Machine.run]
+    cases Machine.step s with
     | none => rfl
     | some t =>
       simp only [Option.bind_eq_bind, Option.bind_some, ← ih]
@@ -68,13 +68,15 @@ def check : IO Unit := do
     let s : State := {
       pc := BitVec.ofNat 64 base
       regs := fun r => if r = 0 then BitVec.ofNat 64 x else if r = 1 then BitVec.ofNat 64 y
-        else if r = 2 then output else if r = 30 then 0x100000 else BitVec.ofNat 64 (r.val + 100)
+        else if r = 2 then output else if r = 3 then BitVec.ofNat 64 (f <<< 28)
+        else if r = 30 then 0x100000 else BitVec.ofNat 64 (r.val + 100)
       flags := Mixed.unpack f
       code := Mixed.imageAt base image
       sp := 0x800000
       mem := fun _ => none }
-    let some (t, writes) := recorded steps s
+    let some (cpu, writes) := recorded steps (Machine.initial s)
       | throw (IO.userError s!"probe stopped early at case {i}")
+    let t := cpu.bank.core
     unless t.pc.toNat == base + 4 * image.size && t.sp == s.sp && t.flags == s.flags &&
         (List.range 12).all (fun j => t.regs (Fin.ofNat 32 (19+j)) == s.regs (Fin.ofNat 32 (19+j))) &&
         storedWord t.mem (output.toNat + 32760) == some y do
