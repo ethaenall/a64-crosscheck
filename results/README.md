@@ -12,6 +12,10 @@ For each row both Lean models agreed with the Python calculation and the native 
 
 All 41 tests passed with each adapter on Python 3.9.6, 3.11.15 and 3.15.3. Both sets of controls caught six deliberately introduced mistakes. Read the first differing field and the exact inputs in the [Open Rattle log](controls-open.log) and [Foundation log](controls-foundation.log). These failures are from changed copies. Neither base model exhibited them.
 
+## Darwin lookup at error 107
+
+The [halfword replay](../conformance/wide/README.md) compares a saved [M5 Pro capture](wide-m5.json) on macOS 27.2 with the Foundation model and a Python reference. Each clean configuration agreed on all 4,408 inputs. All 16 faulty configurations gave the expected differences, including four where only X9 changed. These checks are separate from the 0.1.1 release.
+
 ## Count the overlap
 
 Across the two mixed runs, 480 cases repeated. The remaining 163,360 distinct cases used 738 different linked images. Ten cases were also in the specific calls run above. This comparison uses the exact instruction words, X0, X1 and initial NZCV. It says nothing about inputs that other seeds could generate or what the earlier theorem proves.
@@ -23,8 +27,3 @@ python3 tools/overlap.py mixed-23.json mixed-20261224.json --baseline calls-23.j
 ```
 
 Use the full recordings as inputs. The files here contain only summaries for [seed 23](mixed-23.json), [its replay](replay-23.json), [seed 20261224](mixed-20261224.json), [calls](calls-23.json) and [overlap](overlap.json). The installed Python package reproduced the first mixed recording byte for byte. Both original project snapshots replayed it using the bundled reader.
-
-
-## Darwin lookup at error 107
-
-The [halfword replay](../conformance/wide/README.md) compares a saved [M5 Pro capture](wide-m5.json) on macOS 27.2 with the Foundation model and a Python reference. Each clean configuration agreed on all 4,408 inputs. All 16 faulty configurations gave the expected differences, including four where only X9 changed. These checks are separate from the 0.1.1 release.
