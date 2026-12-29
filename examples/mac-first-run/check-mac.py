@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: Apache-2.0
-"""Run offline with one or both reviewed tarballs. Supply both for all checks."""
+"""Run offline with reviewed tarballs. Supply all three for every check."""
 import hashlib
 import os
 from pathlib import Path
@@ -23,9 +23,10 @@ while len(sys.argv) > 1 and Path(sys.argv[1]).is_file():
     if not pin or pin[0] in ARCHIVES:
         sys.exit("Supply one original tarball per reviewed run.")
     ARCHIVES[pin[0]] = archive
-CURRENT = ARCHIVES.get("51918299342")
+CURRENT = ARCHIVES.get(TOOL["RUN"])
+PREVIOUS = ARCHIVES.get("51918299342")
 EARLIER = ARCHIVES.get("51897720755")
-ARCHIVE = CURRENT or EARLIER
+ARCHIVE = CURRENT or PREVIOUS or EARLIER
 HELLO = "Hello from Rattle on macOS\n"
 
 
@@ -125,7 +126,7 @@ exit 42
         gh.write_text("""#!/bin/sh
 set -euC
 test "$#" = 9
-test "$1 $2 $3" = "run download 51918299342"
+test "$1 $2 $3" = "run download 52484412900"
 test "$4 $5" = "--repo github.com/rattle-foundation/rattle"
 test "$6 $7" = "--name rattle-aarch64-macos"
 test "$8" = "--dir"
@@ -213,7 +214,7 @@ test "$PWD" -ef "$TMPDIR"
         self.assertIn("com.apple.quarantine", self.command("/usr/bin/xattr", backup).stdout)
         self.assertIn("Package verified.", self.command(self.launcher, "--check-package").stderr)
 
-    @unittest.skipUnless(CURRENT and EARLIER, "supply both archives")
+    @unittest.skipUnless(CURRENT and EARLIER, "supply the latest Mac archive and the #610 archive")
     def test_new_project_requires_backup_of_the_original_build(self):
         self.command(SCRIPT, CURRENT, "--prepare-only", "--into", self.project.name)
         shutil.copyfile(EARLIER, self.project / TOOL["TARBALL"])
@@ -249,7 +250,12 @@ test "$PWD" -ef "$TMPDIR"
         self.src.with_name("platform.rs").write_text(
             '#[cfg(target_os = "macos")]\npub fn choice() -> u32 { 71 }\n'
             '#[cfg(target_os = "linux")]\npub fn choice() -> u32 { 19 }\n')
-        self.assertIn("Linux code", self.command(self.launcher).stderr)
+        platform = self.command(self.launcher)
+        self.assertIn("Linux code", platform.stderr)
+        # Older saved compilers can pick the plain file or Linux branch.
+        if CURRENT:
+            self.assertEqual(paired.stdout, "53\n")
+            self.assertEqual(platform.stdout, "71\n")
 
     def test_missing_parent_before_download(self):
         result = self.command(SCRIPT, "--download", "--into", "missing/child", success=False)
@@ -331,15 +337,27 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertIn("Package verified.", self.command(self.launcher, "--check-package").stderr)
         self.assertEqual(self.command(self.launcher).stdout, HELLO)
 
+    @unittest.skipUnless(PREVIOUS, "supply the previous Mac branch archive")
+    def test_previous_mac_download_still_restores_offline(self):
+        failed = self.download(PREVIOUS, success=False)
+        self.assertIn(f"Expected Foundation run {TOOL['RUN']}", failed.stderr)
+        self.assertFalse(self.project.exists())
+        prepared = self.command(SCRIPT, PREVIOUS, "--prepare-only", "--into", self.project.name)
+        self.assertIn("Verified Foundation run 51918299342", prepared.stderr)
+        shutil.copyfile(PREVIOUS, self.project / TOOL["TARBALL"])
+        restored = self.command(self.launcher, "--new", "offline")
+        self.assertIn("Verified Foundation run 51918299342", restored.stderr)
+        self.assertEqual(self.command(self.work / "offline/run").stdout, HELLO)
+
     @unittest.skipUnless(EARLIER, "supply the earlier #610 archive")
     def test_download_rejects_even_the_trusted_previous_archive(self):
         result = self.download(EARLIER, success=False)
-        self.assertIn("Expected Foundation run 51918299342", result.stderr)
+        self.assertIn(f"Expected Foundation run {TOOL['RUN']}", result.stderr)
         self.assertEqual(set(self.work.iterdir()), {self.home, self.work / "gh"})
 
-    @unittest.skipUnless(CURRENT and EARLIER, "supply both archives")
+    @unittest.skipUnless(CURRENT and EARLIER, "supply the latest Mac archive and the #610 archive")
     def test_both_offline_installs_reject_package_swaps(self):
-        self.assertIn("Verified Foundation run 51918299342", self.start(CURRENT).stderr)
+        self.assertIn(f"Verified Foundation run {TOOL['RUN']}", self.start(CURRENT).stderr)
         other = self.work / "earlier"
         result = self.command(SCRIPT, EARLIER, "--into", other)
         self.assertEqual(result.stdout, HELLO)

@@ -13,11 +13,14 @@ import subprocess
 import sys
 import tempfile
 
-RUN = "51918299342"
+RUN = "52484412900"
 PACKAGE = "rattle-aarch64-macos"
 TARBALL = PACKAGE + ".tar.gz"
 # Reviewed tarball SHA-256 -> (Foundation run, SHA-256 of the inner SHA256SUMS).
 PINS = {
+    # Mac branch 702ac5bd, artifact 18128729452.
+    "f8c15e727912e82982328bfe8207dfac9182e3d20cc7a80b336e7343b2d21156": (
+        "52484412900", "299d5823f63f418fbb7ebf09fb7dbdcebf2fdf1f93d001c2b188173ed5b87231"),
     # Mac branch d3a25029, artifact 17900728824.
     "29f8a82a01b576d4654ecda9ee477f9de6b4b1e6a93f3cee9864fd5f323c6186": (
         "51918299342", "024b1f6c1df867a59023958db84846d1a179e89770303f90e108be4c9c3f04b6"),
@@ -96,7 +99,7 @@ def install(archive, root, *, downloaded=False):
         if backup.read_bytes() != data:
             sys.exit("Could not verify the saved archive. Keep the original.")
         print(f"Saved for offline setup at {backup}", file=sys.stderr, flush=True)
-    # Extract exactly the verified bytes. Both reviewed tarballs contain only directories and files.
+    # Extract exactly the verified bytes. The reviewed tarballs contain only directories and files.
     subprocess.run(["/usr/bin/tar", "-xzf", "-"], input=data, cwd=root, env=SYSTEM, check=True)
     (root / "src").mkdir()
     (root / "src/main.rt").write_bytes((root / PACKAGE / "hello.rt").read_bytes())
@@ -110,7 +113,7 @@ def install(archive, root, *, downloaded=False):
 
 
 def check_inventory(package, manifest):
-    # Both reviewed manifests list regular files as "<sha256> *<relative path>".
+    # The reviewed manifests list regular files as "<sha256> *<relative path>".
     # shasum checks listed contents but would accept an extra module or a link
     # to a file with the right bytes. Inspect entries without following links.
     files = {package / line[66:] for line in manifest.decode("utf-8").splitlines()}
@@ -207,7 +210,8 @@ def main():
             sys.exit(usage)
         return launch(SCRIPT.parent, PROJECT_SUMS)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", nargs="?", type=Path, help=f"saved {TARBALL} from run {RUN} or 51897720755")
+    runs = ", ".join(run for run, _ in PINS.values())
+    parser.add_argument("archive", nargs="?", type=Path, help=f"saved {TARBALL} from a reviewed Foundation run ({runs})")
     parser.add_argument("--download", action="store_true", help=f"get Foundation run {RUN} with gh and keep the tarball")
     parser.add_argument("--prepare-only", action="store_true",
                         help="install and verify the project without running the compiler or demo")

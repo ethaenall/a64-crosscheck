@@ -48,6 +48,10 @@ class OfflineSetup(unittest.TestCase):
                 # No production pin or generated launcher code is edited.
                 pin = {digest(archive): ("test", digest(manifest))}
                 with patch.dict(TOOL["PINS"], pin, clear=True), redirect_stderr(StringIO()) as log:
+                    # A valid offline archive cannot substitute for the pinned download.
+                    with self.assertRaisesRegex(SystemExit, f"Expected Foundation run {TOOL['RUN']}"):
+                        TOOL["install"](archive, project, downloaded=True)
+                    self.assertFalse(project.exists())
                     TOOL["main"]()
                 self.assertIn("Package verified.", log.getvalue())
 
