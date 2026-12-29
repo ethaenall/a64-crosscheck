@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Assemble one fixed, bounded probe. Validate every linked word before execution."""
+from __future__ import annotations
+
+import random
+import re
+import struct
+import subprocess
+
+MASK = (1 << 64) - 1
+HIGH = 1 << 63
+EDGES = (0, 1, 2, 3, 63, 64, 65, 127, 128, 255, 256, 0x7fff, 0x8000, 0xffff,
+         0x7fffffff, 0x80000000, 0xffffffff, HIGH - 1, HIGH, HIGH + 1, MASK - 2, MASK - 1, MASK)
+DELTAS = (-(1 << 20), -4097, -4, -3, -2, -1, 0, 1, 2, 3, 4095, (1 << 20) - 1)
+SHIFTS = (0, 1, 7, 8, 15, 16, 31, 32, 33, 62, 63)
+FIELDS = ((0, 7), (0, 15), (0, 31), (0, 63), (1, 1), (7, 15), (33, 62),
+          (63, 63), (63, 0), (8, 7), (48, 7), (32, 15), (1, 0))
+
+
+def inputs():
+    rng = random.Random(0xD63F)
+    pairs = [(x, y) for x in EDGES for y in EDGES]
+    pairs.extend((rng.getrandbits(64), rng.getrandbits(64)) for _ in range(1024))
+    return [(x, y, i % 16) for i, (x, y) in enumerate(pairs)]
+
+
+def signed(x, width=64):
+    sign = 1 << (width - 1)
+    return (x ^ sign) - sign
+
+
+def expected(x, y):
+    # The two BLRs return to the next word, BR keeps the last link.
+    yield from (0, 0, 0, y)
+    for delta in DELTAS:
+        yield delta & MASK
+    yield x // y if y else 0
+    yield x % y if y else x
+    a, b = signed(x), signed(y)
+    q = abs(a) // abs(b) if b else 0
+    if (a < 0) != (b < 0):
+        q = -q
+    yield q & MASK
+    yield (a - q * b) & MASK
+    k = y & 63
+    yield (x << k) & MASK
+    yield x >> k
+    yield (a >> k) & MASK
+    yield ((x >> k) | (x << (64 - k))) & MASK
+    for k in SHIFTS:
+        yield (x << k) & MASK
+        yield x >> k
+        yield (a >> k) & MASK
+    for r, last in FIELDS:
+        # Rotate the low (last+1) bits, then clip above the destination field.
+        source = x & ((1 << (last + 1)) - 1)
+        width = ((last - r) % 64) + 1
+        low = ((source >> r) | (source << (64 - r))) & ((1 << width) - 1)
+        yield low
+        yield signed(low, width) & MASK
+
+
+def adr(rd, delta):
+    if (type(rd) is not int or type(delta) is not int or
+            not 0 <= rd < 32 or not -(1 << 20) <= delta < 1 << 20):
+        raise ValueError("invalid ADR register or displacement")
+    return 0x10000000 | ((delta & 3) << 29) | (((delta >> 2) & 0x7ffff) << 5) | rd
+
+
+def program():
+    """Integer-only assembly, with independent words for the signed image check."""
+    code = []
+    count = 0
+
+    def emit(asm, word):
+        code.append((asm, word))
+
+    def store(reg=9):
+        nonlocal count
+        emit(f"str x{reg}, [x2, #{8 * count}]", 0xf9000040 | (count << 10) | reg)
+        count += 1
+
+    emit("msr nzcv, x3", 0xd51b4203)
+    emit("stp x29, x30, [sp, #-16]!", 0xa9bf7bfd)
+    emit("mov x29, sp", 0x910003fd)
+    for rn in (16, 30):
+        emit(f"adr x{rn}, #12", adr(rn, 12))
+        emit(f"blr x{rn}", 0xd63f0000 | (rn << 5))
+        emit("b #12", 0x14000003)
+        emit("mov x9, x30", 0xaa1e03e9)
+        emit("ret", 0xd65f03c0)
+        emit("adr x10, #-12", adr(10, -12))
+        emit("sub x9, x9, x10", 0xcb0a0129)
+        store()
+    emit("adr x16, #12", adr(16, 12))
+    emit("br x16", 0xd61f0200)
+    emit("mov x30, xzr", 0xaa1f03fe)  # Must be skipped.
+    emit("sub x9, x30, x10", 0xcb0a03c9)
+    store()
+    emit("str x1, [x2, #32760]", 0xf93ffc41)
+    emit("ldr x9, [x2, #32760]", 0xf97ffc49)
+    store()
+    for delta in DELTAS:
+        emit(f"adr x9, #{delta}", adr(9, delta))
+        emit("adr x10, #-4", adr(10, -4))
+        emit("sub x9, x9, x10", 0xcb0a0129)
+        store()
+    for name, subop in (("udiv", 2), ("sdiv", 3), ("lslv", 8), ("lsrv", 9),
+                        ("asrv", 10), ("rorv", 11)):
+        emit(f"{name} x9, x0, x1", 0x9ac10009 | (subop << 10))
+        store()
+        if subop in (2, 3):
+            emit("msub x10, x9, x1, x0", 0x9b01812a)
+            store(10)
+    for k in SHIFTS:
+        if k:
+            emit(f"lsl x9, x0, #{k}", 0xd3400009 | ((64 - k) << 16) | ((63 - k) << 10))
+        else:
+            emit("mov x9, x0", 0xaa0003e9)
+        store()
+        for name, base in (("lsr", 0xd340fc09), ("asr", 0x9340fc09)):
+            emit(f"{name} x9, x0, #{k}", base | (k << 16))
+            store()
+    for r, last in FIELDS:
+        for name, base in (("ubfm", 0xd3400009), ("sbfm", 0x93400009)):
+            emit(f"{name} x9, x0, #{r}, #{last}", base | (r << 16) | (last << 10))
+            store()
+    emit("mov sp, x29", 0x910003bf)
+    emit("ldp x29, x30, [sp], #16", 0xa8c17bfd)
+    emit("mrs x0, nzcv", 0xd53b4200)
+    emit("ret", 0xd65f03c0)
+    if count != len(tuple(expected(0, 0))) or count >= 4095:
+        raise ValueError("inconsistent result layout")
+    return code, count
+
+
+MAIN = """#include <stdint.h>
+#include <stdio.h>
+extern uint64_t probe(uint64_t, uint64_t, uint64_t *, uint64_t);
+int main(void) {
+    uint64_t args[3], out[4096];
+    while (fread(args, sizeof args, 1, stdin) == 1) {
+        for (size_t i = 0; i < 4096; ++i) out[i] = ~args[1];
+        uint64_t flags = probe(args[0], args[1], out, args[2] << 28);
+        if (flags != (args[2] << 28) || out[4095] != args[1]) return 2;
+        if (fwrite(out, sizeof *out, COUNT, stdout) != COUNT) return 3;
+    }
+    return ferror(stdin) || fflush(stdout);
+}
+"""
+
+
+def validate(rows, count, data):
+    size = count * 8
+    if not rows or count != len(tuple(expected(0, 0))) or len(data) != len(rows) * size:
+        raise ValueError("wrong integer probe result count")
+    for i, (x, y, flags) in enumerate(rows):
+        actual = struct.unpack_from(f"<{count}Q", data, size * i)
+        want = tuple(expected(x, y))
+        if actual != want:
+            j = next(j for j in range(count) if actual[j] != want[j])
+            raise ValueError(f"case {i}, result {j}, x={x:#x} y={y:#x} flags={flags}: "
+                             f"expected {want[j]:#x}, got {actual[j]:#x}")
+
+
+def verify(work):
+    from reader.macho import adr_target, checked_words, text_segment
+
+    work.mkdir()
+    code, count = program()
+    (work / "probe.s").write_text(".text\n.p2align 2\n.globl _probe\n_probe:\n" +
+                                  "".join(f"  {asm}\n" for asm, _ in code), encoding="ascii")
+    (work / "main.c").write_text(MAIN, encoding="ascii")
+    binary = work / "integers"
+    subprocess.run(["/usr/bin/cc", "-arch", "arm64", "-Wall", "-Wextra", "-Werror",
+                    "-O2", f"-DCOUNT={count}", "probe.s", "main.c", "-o", binary],
+                   cwd=work, check=True, timeout=90)
+    base, text = text_segment(binary)
+    symbols = subprocess.check_output(["/usr/bin/nm", binary], text=True, timeout=15)
+    addr, = re.findall(r"^([0-9a-fA-F]+) T _probe$", symbols, re.M)
+    start = int(addr, 16)
+    checked_words(base, text, start, [w for _, w in code])
+    words = struct.unpack_from(f"<{len(code)}I", text, start - base)
+    for index, ((asm, _), word) in enumerate(zip(code, words)):
+        if asm.startswith("adr "):
+            pc = start + 4 * index
+            if adr_target(pc, word) != pc + int(asm.split("#")[1]):
+                raise ValueError(f"wrong ADR target at {pc:#x}")
+    rows = inputs()
+    raw = b"".join(struct.pack("<3Q", *row) for row in rows)
+    data = subprocess.check_output([binary], input=raw, cwd=work, timeout=30)
+    validate(rows, count, data)
+    print(f"PASS Apple Silicon, {len(words)} linked words, {len(rows)} cases × {count} results "
+          "and NZCV", flush=True)
+    return words, rows, count, data
+
+
+def _run_model(project, body, rows, count):
+    payload = f"{len(rows)} {count}\n" + " ".join(map(str, body)) + "\n"
+    payload += "".join(f"{x} {y} {flags}\n" for x, y, flags in rows)
+    return subprocess.run([project / ".lake/build/bin/integer-probe"],
+                          input=payload.encode("ascii"), cwd=project, capture_output=True, timeout=600)
+
+
+def missing_store_control(project, flavor, capture):
+    """Redirect the first zero result to the next slot in Lean only."""
+    words, _, count, _ = capture
+    body = list(words[1:-2])
+    body[body.index(0xf9000049)] ^= 1 << 10  # STR X9, [X2] → STR X9, [X2, #8]
+    result = _run_model(project, body, [(0, 0, 0)], count)
+    if result.returncode != 1 or b"missing store at case 0, result 0" not in result.stderr:
+        raise ValueError(f"{flavor} did not diagnose missing store: {result.stderr[-1200:]!r}")
+    print(f"PASS {flavor} rejected a redirected store of zero", flush=True)
+
+
+def compare(project, flavor, capture):
+    words, rows, count, data = capture
+    # Only the outer MSR, MRS and final return belong to the native harness.
+    body = words[1:-2]
+    result = _run_model(project, body, rows, count)
+    if result.returncode:
+        raise RuntimeError(f"{flavor} probe failed: {(result.stdout + result.stderr)[-1200:]!r}")
+    values = struct.iter_unpack(f"<{count}Q", data)
+    reference = "".join(" ".join(map(str, row)) + "\n" for row in values)
+    if result.stdout != reference.encode("ascii"):
+        for i, (got, want) in enumerate(zip(result.stdout.splitlines(), reference.splitlines())):
+            if got != want.encode("ascii"):
+                x, y, flags = rows[i]
+                raise ValueError(f"{flavor} probe mismatch at case {i}, x={x:#x} y={y:#x} flags={flags}")
+        raise ValueError(f"{flavor} incomplete or noncanonical probe output")
+    print(f"PASS {flavor} {len(rows)} cases, {len(body)-1} steps per case, "
+          "outputs, PC, SP, NZCV and X19–X30", flush=True)

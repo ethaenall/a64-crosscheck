@@ -11,6 +11,7 @@ from pathlib import Path
 import encoder
 import layouts
 import reference
+from oracle import integers
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "proofs"))
@@ -37,6 +38,9 @@ def stage(project, model, flavor, functions, rows):
     with (project / "lakefile.toml").open("a", encoding="utf-8") as config:
         for name in ("Compiled", "Backend"):
             config.write(LIB.format(name=name))
+        config.write('\n[[lean_exe]]\nname = "integer-probe"\nroot = "Probe"\n')
+    (project / "Probe.lean").write_text(
+        "import Backend.Probe\ndef main : IO Unit := Backend.Probe.check\n", encoding="utf-8")
     compiled = project / "test/Compiled"
     shutil.copytree(HERE.parent / "compiler/Compiled", compiled)
     shutil.copyfile(HERE.parent / "compiler" / flavor / "Pair.lean", compiled / "Pair.lean")
@@ -64,7 +68,7 @@ def audit(project, flavor):
         modules.append(module)
         namespace = "Backend" if file.stem == "Fields" else module
         names.extend(f"{namespace}.{n}" for n in re.findall(r"^theorem (\w+)", text, re.M))
-    if len(modules) != 18 or len(names) != 567 or len(set(names)) != len(names):
+    if len(modules) != 25 or len(names) != 600 or len(set(names)) != len(names):
         raise ValueError(f"unexpected {len(modules)} modules and {len(names)} theorems")
     replay = run(project, "lake", "env", "leanchecker", "-v", "Backend")
     if set(re.findall(r"^replaying (Backend\.\w+)$", replay, re.M)) != set(modules):
@@ -89,10 +93,12 @@ def audit(project, flavor):
     print(f"PASS {flavor} replay including imports from an empty kernel", flush=True)
 
 
-def verify(project, model, flavor, functions, rows):
+def verify(project, model, flavor, functions, rows, capture):
     stage(project, model, flavor, functions, rows)
-    run(project, "lake", "build", "A64", "A64Test", "Mixed", "Compiled", "Backend")
+    run(project, "lake", "build", "A64", "A64Test", "Mixed", "Compiled", "Backend", "integer-probe")
     print(f"PASS {flavor} built model tests, linked example and backend proofs", flush=True)
+    integers.missing_store_control(project, flavor, capture)
+    integers.compare(project, flavor, capture)
     audit(project, flavor)
 
 
@@ -104,6 +110,12 @@ MUTATIONS = (
     ("swpal", "0x38E0_8000", "0x38E0_0000"),
     ("fadd", "0x1E20_2800", "0x1E20_3800"),
     ("cnt_8b", "0x0E20_5800", "0x0E20_5400"),
+    ("adr", "0x1000_0000", "0x9000_0000"),
+    ("blr", "0xD63F_0000", "0xD61F_0000"),
+    ("sdiv", "0x9AC0_0C00", "0x9AC0_0800"),
+    ("msub", "0x9B00_8000", "0x9B00_0000"),
+    ("sbfm64", "0x9340_0000", "0xD340_0000"),
+    ("rorv", "0x9AC0_2C00", "0x9AC0_2800"),
 )
 
 

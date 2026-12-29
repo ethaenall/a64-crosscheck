@@ -21,6 +21,9 @@ A second instance occurs before branch encoding. The normal and incremental link
 | Rattle MIR | [AnTT contracts](source/README.md) specify all 119 instruction functions and 11 helpers as arithmetic over their declared arguments. Five wrappers check fixed words. The standalone copy keeps 128 bodies unchanged. It repairs `mask_signed` and uses checked subtraction in `lsl_imm`. [Shift](Backend/Shift.lean) shows the original wrapping operations equal those bounded differences. [Signed](Backend/Signed.lean) proves the low-bit formula and that the narrowed value fits for every input and width. |
 | Instruction words | [The translator](encoder.py) reads the pinned expression subset. [The layouts](layouts.py) specify fields independently, most significant first. Lean checks every bit of all 124 outputs for arbitrary operands, including masked fields. Width and condition codes, XZR and the intended signed mask have a reviewed interpretation. Invalid field values can still encode reserved instructions. |
 | Decoding | [RoundTrip](Backend/RoundTrip.lean) proves 27 field-level results. [Bridge](Backend/Bridge.lean) connects 36 encoder forms and aliases to the shared decoder. Only 64-bit single loads and stores, valid pair registers, 64-bit extensions and zero-shift MOV aliases are covered in the corresponding families. |
+| Local decoder | [Extra](Backend/Extra.lean) proves the original decoders miss 12 more forms, decodes those words after the existing MOVN rule and preserves earlier successful runs. [Negative](Backend/Negative.lean) checks reserved fields and nearby encodings. |
+| Integer execution | [Bitfields](Backend/Bitfields.lean) proves shifts and signed and unsigned extensions at all four widths. [Division](Backend/Division.lean) proves the two-instruction quotient and remainder sequence, including the machine results for zero divisors and signed overflow. |
+| Indirect calls | [Indirect](Backend/Indirect.lean) covers ADR byte and label addresses, BR, BLR and the immediate leaf return. [CallFrame](Backend/CallFrame.lean) proves a seven-step wrapper restores the incoming link, registers, SP and flags and preserves memory outside its frame. |
 | Programs | [Arithmetic](Backend/Arithmetic.lean) proves that any finite loaded sequence of 21 integer operations runs like a register-and-flags evaluator, preserves code and memory, and advances PC by four bytes per instruction. The evaluator shares register primitives with the models. |
 | Constants | [Constant](Backend/Constant.lean) models `CodeBuf.load_imm` with one to four instructions. MOVZ and MOVK use the original models. [MoveNot](Backend/MoveNot.lean) proves both decoders reject 64-bit MOVN, adds an explicit local execution rule and proves all old successful runs are preserved. With this extension, loading any 64-bit value into X0–X30 is correct, including all ones. |
 | Control flow | [Branches](Backend/Branches.lean) proves signed scaled targets, link and flag behavior. [Labels](Backend/Labels.lean) proves the effect of six kinds of branch patches after lookup. The proof requires distinct patch sites, a selected in-bounds site, indices below 2⁶³, valid conditions, a fitting displacement and a loaded, aligned, nonwrapping image. Other words are preserved. It does not promise that a target points to mapped code. |
@@ -42,7 +45,7 @@ python3 -B -m unittest discover -s backend
 python3 -B backend/check.py --compiler "$MAC_PORT" --open "$OPEN" --foundation "$FOUNDATION"
 ```
 
-Each run builds in temporary directories. `check.py` verifies the pins, applies both patches to a copy, generates layout and assembler propositions, runs the AnTT and MIR checks, rebuilds the signed example and tests MOVN on the host. It builds both Lake projects, checks theorem dependencies, replays the imports from an empty Lean kernel and requires six deliberately damaged encodings to fail at the expected proof lines. To retain the standalone Rattle theorem and logs, follow [the source guide](source/README.md).
+Each run builds in temporary directories. `check.py` verifies the pins, applies both patches to a copy, generates layout and assembler propositions, runs the AnTT and MIR checks, rebuilds the signed example and tests MOVN on the host. It also runs the [integer probe](oracle/integers.py) on Apple Silicon and feeds the linked body to [both extended models](Backend/Probe.lean). It checks theorem dependencies, replays the imports from an empty Lean kernel and requires twelve deliberately damaged encodings to fail at the expected proof lines. See the [theorem list and local results](../results/arm64-proofs.md) for coverage and limits. To retain the standalone Rattle theorem and logs, follow [the source guide](source/README.md).
 
 For an additional integration test use Python 3.11 or newer and run
 
@@ -52,11 +55,38 @@ python3 -B backend/rebuild.py --compiler "$MAC_PORT"
 
 This uses the existing compiler and AnTT facade to build the patched sources in a private directory, then builds them again with the result. It checks signatures, byte equality, changes from the seed, native regressions, live incremental edits, MIR cases, the example and the encoder theorem. The signed example must be identical across compilers. Each compiler has its own pinned theorem hashes because the checked modules record a kernel build ID. The port's own self-host builder and native regression tests use `--unproved`. Their success establishes reproducibility and compatibility. Formal results come from separate AnTT and Lean runs.
 
+## Build the test adapters
+
+The historical run reports use two standalone Lean readers. Set `OPEN` and `FOUNDATION` to the pinned checkout roots, each containing `arm64-model`. Run these commands from the suite root with Lean 4.33.1 on PATH. Use the same shell for the test commands in the reports.
+
+```sh
+set -eu
+mkdir -p build
+readers=$(mktemp -d "$PWD/build/readers.XXXXXXXX")
+python3 -B - "$readers" "$OPEN" "$FOUNDATION" <<'PY'
+from pathlib import Path
+import sys
+from a64check.models import build
+
+for name, checkout in zip(("open", "foundation"), sys.argv[2:]):
+    out = Path(sys.argv[1]) / name
+    out.mkdir()
+    print(build(Path(checkout) / "arm64-model", out))
+PY
+export OPEN_ADAPTER="$readers/open/model/reader"
+export FOUNDATION_ADAPTER="$readers/foundation/model/reader"
+for reader in "$OPEN_ADAPTER" "$FOUNDATION_ADAPTER"; do
+  A64CHECK_ADAPTER="$reader" python3 -B -m unittest discover -s tests
+done
+```
+
+This uses a fresh directory under `build/` every time. The historical measurements describe the implementations at the time of each run. Current tests also cover later changes.
+
 ## Toward the entire backend
 
 The port contains 16 ARM64 source files. Its build still sets `proves_on_build = False`. There is no compiler-wide correctness theorem here.
 
-1. Connect `buf.rt` directly to the Lean buffer model with a checked emission trace. Cover label lookup, failure paths, ADR, overlapping patches and serialized bytes.
+1. Connect `buf.rt` directly to the Lean buffer model with a checked emission trace. Cover label lookup, failure paths, competing writes after the selected ADR patch and serialized bytes.
 2. Prove instruction selection in `ops.rt` and `emit.rt` against MIR semantics. Start with integer expressions and branches, then include loads, calls, stack slots, spills and ABI preservation.
 3. Extend execution coverage to the remaining memory widths, bitfield operations, floating point, atomics and SIMD. State fault, alignment and concurrency assumptions explicitly.
 4. Compose fragment proofs with layout, symbol resolution and relocation. Check Mach-O, ELF and incremental output independently. Separate runtime and operating-system assumptions from compiler claims.

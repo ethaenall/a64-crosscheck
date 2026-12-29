@@ -56,11 +56,13 @@ def _text_image(data: bytes) -> tuple[int, bytes]:
         _require(not seen_text and prot & 4, "duplicate or non-executable __TEXT")
         seen_text = True
         for offset in range(start + _SEGMENT.size, pos, _SECTION.size):
-            sect, parent, addr, n, off, align, _, _, flags, *_ = _SECTION.unpack_from(data, offset)
+            sect, parent, addr, n, off, align, reloc, count_reloc, flags, *_ = _SECTION.unpack_from(
+                data, offset)
             if sect.rstrip(b"\0") != b"__text":
                 continue
             _require(text is None and parent == name, "ambiguous __text section")
             _require(flags & 0xFF == 0 and flags & 0x80000000, "expected regular instruction bytes")
+            _require(reloc == count_reloc == 0, "expected fully linked __text without relocations")
             _require(2 <= align < 64 and addr % (1 << align) == 0 and off % 4 == 0
                      and n > 0 and n % 4 == 0, "invalid __text alignment or length")
             _require(end <= off and file <= off and off + n <= file + size
@@ -110,4 +112,16 @@ def branch_target(pc: int, word: int) -> int:
         displacement -= 1 << 26
     target = pc + displacement * 4
     _require(_address(target), "BL target outside address space")
+    return target
+
+
+def adr_target(pc: int, word: int) -> int:
+    """Resolve an ADR byte address in a linked image. Its target may be unaligned."""
+    _require(_address(pc) and type(word) is int and 0 <= word < 2**32
+             and word & 0x9f000000 == 0x10000000, "expected aligned ADR")
+    displacement = ((word >> 5) & 0x7ffff) * 4 + ((word >> 29) & 3)
+    if displacement >= 1 << 20:
+        displacement -= 1 << 21
+    target = pc + displacement
+    _require(0 <= target < 2**64, "ADR target outside address space")
     return target

@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Fast checks for the assembler input schedule and strict MIR controls."""
+import subprocess
+import sys
+import tempfile
 import unittest
 
 if __package__:
@@ -10,6 +13,37 @@ else:
 
 
 class AssemblerTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "darwin", "requires Apple's ARM64 assembler")
+    def test_immediate_boundaries(self):
+        # Large unaligned LDR offsets cannot silently become an unscaled LDUR.
+        pairs = (
+            ("adr x9, #{}", -1048576, -1048577),
+            ("adr x9, #{}", 1048575, 1048576),
+            ("str x9, [x2, #{}]", 32760, 32768),
+            ("ldr x9, [x2, #{}]", 32760, 32759),
+            ("stp x29, x30, [sp, #{}]!", -512, -520),
+            ("ldp x29, x30, [sp], #{}", 504, 512),
+            ("stp x29, x30, [sp, #{}]!", -8, -7),
+            ("ldp x29, x30, [sp], #{}", 8, 7),
+            ("lsl x9, x0, #{}", 63, 64),
+            ("ubfm x9, x0, #{}, #0", 63, 64),
+            ("sbfm x9, x0, #0, #{}", 63, 64),
+        )
+        cmd = ["/usr/bin/cc", "-arch", "arm64", "-c", "-x", "assembler", "-", "-o", "test.o"]
+        with tempfile.TemporaryDirectory() as work:
+            for template, valid, invalid in pairs:
+                for value in (valid, invalid):
+                    asm = template.format(value)
+                    with self.subTest(asm=asm):
+                        result = subprocess.run(cmd, input=f".text\n{asm}\n", cwd=work,
+                                                text=True, capture_output=True, timeout=30)
+                        if value == valid:
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                        else:
+                            self.assertEqual(result.returncode, 1, result.stderr)
+                            self.assertRegex(result.stderr, r":2:[0-9]+: error:")
+                            self.assertIn(asm, result.stderr.splitlines())
+
     def test_schedule(self):
         forms = list(assembler._forms())
         self.assertEqual(len(forms), 8203)

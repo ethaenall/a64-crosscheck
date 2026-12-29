@@ -17,7 +17,7 @@ import encoder
 import kernel
 import linkcheck
 import movn
-from oracle import assembler, native
+from oracle import assembler, integers, native
 from source import contracts
 
 HERE = Path(__file__).resolve().parent
@@ -109,9 +109,10 @@ def main():
         require(len(rows) == 8203 and sum(min(a, default=0) < 0 for _, a, _ in rows) == 414,
                 "unexpected assembler test matrix")
         print("PASS Apple assembler, 8,203 unique vectors including 414 negative inputs", flush=True)
+        capture = integers.verify(work / "integers")
         with ThreadPoolExecutor(max_workers=2) as pool:
             jobs = [pool.submit(kernel.verify, work / name, getattr(args, name).resolve(),
-                                name, functions, rows) for name in kernel.MODEL]
+                                name, functions, rows, capture) for name in kernel.MODEL]
             native.native(repo, work / "oracle", rows)
             bufcheck.verify(repo, work / "buffer")
             linkcheck.verify(repo, work / "branches")
