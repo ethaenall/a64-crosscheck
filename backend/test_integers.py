@@ -6,13 +6,30 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from oracle import integers as probe
+from oracle import integers as probe, scalars
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "compiler"))
-from reader.macho import adr_target, checked_words
+from reader.macho import adr_target, checked_words, conditional_target
 
 
 class IntegerTests(unittest.TestCase):
+    def test_all_compare_and_test_branch_displacements(self):
+        # Vary Rt too. Neither the bit index nor the register may leak into the target.
+        pc = 0x200000
+        for nz in range(2):
+            for sf in range(2):
+                base = (sf << 31) | 0x34000000 | (nz << 24)
+                for delta in range(-262144, 262144):
+                    word = base + (delta % 524288) * 32 + delta % 32
+                    if conditional_target(pc, word) != pc + 4 * delta:
+                        self.fail(f"wrong compare branch target for {word:#x}")
+            for bit in range(64):
+                base = (bit // 32 << 31) | 0x36000000 | (nz << 24) | (bit % 32 << 19)
+                for delta in range(-8192, 8192):
+                    word = base + (delta % 16384) * 32 + delta % 32
+                    if conditional_target(pc, word) != pc + 4 * delta:
+                        self.fail(f"wrong test branch target for {word:#x}")
+
     def test_adr_entire_displacement_space(self):
         pc = 0x200000
         for delta in range(-(1 << 20), 1 << 20):
@@ -63,11 +80,32 @@ class IntegerTests(unittest.TestCase):
         self.assertEqual(rows, probe.inputs())
         self.assertEqual({f for _, _, f in rows}, set(range(16)))
         code, count = probe.program()
-        self.assertEqual((len(code), count), (213, 83))
+        self.assertEqual((len(code), count), (610, 214))
         self.assertEqual([w for _, w in code[:3]], [0xd51b4203, 0xa9bf7bfd, 0x910003fd])
         self.assertEqual([w for _, w in code[-3:]], [0xa8c17bfd, 0xd53b4200, 0xd65f03c0])
         self.assertEqual([w for asm, w in code if asm.startswith("blr")],
                          [0xd63f0200, 0xd63f03c0])
+
+    def test_both_widths_and_bit_indices(self):
+        code, _ = probe.program()
+        tests = [w for asm, w in code if asm.startswith(("tbz ", "tbnz "))]
+        self.assertEqual([(w >> 31) * 32 + ((w >> 19) & 31) for w in tests],
+                         [b for b in scalars.BITS for _ in range(2)])
+        self.assertEqual([w >> 24 & 1 for w in tests], [0, 1] * len(scalars.BITS))
+        for x in (0, 1 << 31, 1 << 32, 1 << 63, probe.MASK):
+            got = tuple(scalars.expected(x, 0, 0))
+            self.assertEqual(got[65:69], (int(x % 2**32 != 0), int(x % 2**32 == 0),
+                                           int(x != 0), int(x == 0)))
+            for i, bit in enumerate(scalars.BITS):
+                self.assertEqual(got[69+2*i:71+2*i], ((x >> bit) & 1, 1 - ((x >> bit) & 1)))
+
+    def test_select_edges_and_wide_lanes(self):
+        for flags in range(16):
+            got = tuple(scalars.expected(123, probe.MASK, flags))
+            self.assertEqual(got[:4], (123,) * 4 if flags & 4 else (probe.MASK, 0, 0, 1))
+            self.assertEqual(got[56:65], (123,) * 8 + (int(bool(flags & 4)),))
+            self.assertEqual(got[-22:], tuple(x for v in scalars.CONSTANTS for x in (v, v)))
+        self.assertTrue({0, probe.MASK, probe.HIGH, probe.HIGH - 1} <= set(scalars.CONSTANTS))
 
     def test_all_linked_word_bits_checked_before_execution(self):
         code, _ = probe.program()
@@ -84,7 +122,7 @@ class IntegerTests(unittest.TestCase):
     def test_no_missing_extra_or_changed_results(self):
         rows = [(0, 0, 0), (probe.HIGH, probe.MASK, 15)]
         _, count = probe.program()
-        data = b"".join(struct.pack(f"<{count}Q", *probe.expected(x, y)) for x, y, _ in rows)
+        data = b"".join(struct.pack(f"<{count}Q", *probe.expected(x, y, flags)) for x, y, flags in rows)
         probe.validate(rows, count, data)
         for invalid in (b"", data[:-1], data + b"\0", data[count*8:] + data[:count*8]):
             with self.assertRaises(ValueError):
@@ -116,11 +154,34 @@ class IntegerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 probe.missing_store_control(Path("unused"), "open", capture)
 
+    @patch("oracle.integers._run_model")
+    def test_scalar_controls_require_the_exact_failure(self, run):
+        from subprocess import CompletedProcess
+        code, count = probe.program()
+        capture = [w for _, w in code], [], count, b""
+        failures = []
+        for x, slot, wrong in ((0, 84, 0), (128, 175, 0xffffff80), (0, 192, 1 << 16)):
+            values = list(probe.expected(x, 0, 0))
+            values[slot] = wrong
+            failures.append(CompletedProcess([], 0, (" ".join(map(str, values)) + "\n").encode()))
+        failures.extend([CompletedProcess([], 1, b"", b"wrong final state at case 0")] * 2)
+        run.side_effect = failures
+        with patch("builtins.print"):
+            probe.scalar_controls(None, "test", capture)
+        for call in run.call_args_list:
+            changes = [a ^ b for a, b in zip(capture[0][1:-2], call.args[1]) if a != b]
+            self.assertEqual(len(changes), 1)
+            self.assertEqual(changes[0] & (changes[0] - 1), 0)
+        for index in range(5):
+            run.side_effect = failures[:index] + [CompletedProcess([], 1, b"", b"unrelated")]
+            with self.assertRaises(ValueError):
+                probe.scalar_controls(None, "test", capture)
+
     @patch("oracle.integers.subprocess.run")
     def test_model_must_match_capture_exactly(self, run):
         code, count = probe.program()
         x, y = probe.HIGH, probe.MASK
-        values = tuple(probe.expected(x, y))
+        values = tuple(probe.expected(x, y, 15))
         capture = [w for _, w in code], [(x, y, 15)], count, struct.pack(f"<{count}Q", *values)
         output = (" ".join(map(str, values)) + "\n").encode()
         run.return_value.returncode = 0

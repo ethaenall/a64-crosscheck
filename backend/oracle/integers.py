@@ -7,6 +7,10 @@ import re
 import struct
 import subprocess
 
+from . import scalars
+
+SKIPPED = 1 + scalars.SKIPPED
+
 MASK = (1 << 64) - 1
 HIGH = 1 << 63
 EDGES = (0, 1, 2, 3, 63, 64, 65, 127, 128, 255, 256, 0x7fff, 0x8000, 0xffff,
@@ -29,7 +33,7 @@ def signed(x, width=64):
     return (x ^ sign) - sign
 
 
-def expected(x, y):
+def expected(x, y, flags=0):
     # The two BLRs return to the next word, BR keeps the last link.
     yield from (0, 0, 0, y)
     for delta in DELTAS:
@@ -58,6 +62,7 @@ def expected(x, y):
         low = ((source >> r) | (source << (64 - r))) & ((1 << width) - 1)
         yield low
         yield signed(low, width) & MASK
+    yield from scalars.expected(x, y, flags)
 
 
 def adr(rd, delta):
@@ -125,11 +130,12 @@ def program():
         for name, base in (("ubfm", 0xd3400009), ("sbfm", 0x93400009)):
             emit(f"{name} x9, x0, #{r}, #{last}", base | (r << 16) | (last << 10))
             store()
+    scalars.emit_body(emit, store)
     emit("mov sp, x29", 0x910003bf)
     emit("ldp x29, x30, [sp], #16", 0xa8c17bfd)
     emit("mrs x0, nzcv", 0xd53b4200)
     emit("ret", 0xd65f03c0)
-    if count != len(tuple(expected(0, 0))) or count >= 4095:
+    if count != len(tuple(expected(0, 0))) or count > 320:
         raise ValueError("inconsistent result layout")
     return code, count
 
@@ -156,7 +162,7 @@ def validate(rows, count, data):
         raise ValueError("wrong integer probe result count")
     for i, (x, y, flags) in enumerate(rows):
         actual = struct.unpack_from(f"<{count}Q", data, size * i)
-        want = tuple(expected(x, y))
+        want = tuple(expected(x, y, flags))
         if actual != want:
             j = next(j for j in range(count) if actual[j] != want[j])
             raise ValueError(f"case {i}, result {j}, x={x:#x} y={y:#x} flags={flags}: "
@@ -164,7 +170,7 @@ def validate(rows, count, data):
 
 
 def verify(work):
-    from reader.macho import adr_target, checked_words, text_segment
+    from reader.macho import adr_target, checked_words, conditional_target, text_segment
 
     work.mkdir()
     code, count = program()
@@ -182,6 +188,10 @@ def verify(work):
     checked_words(base, text, start, [w for _, w in code])
     words = struct.unpack_from(f"<{len(code)}I", text, start - base)
     for index, ((asm, _), word) in enumerate(zip(code, words)):
+        if asm.startswith(("cbz ", "cbnz ", "tbz ", "tbnz ")):
+            pc = start + 4 * index
+            if conditional_target(pc, word) != pc + 8:
+                raise ValueError(f"wrong conditional target at {pc:#x}")
         if asm.startswith("adr "):
             pc = start + 4 * index
             if adr_target(pc, word) != pc + int(asm.split("#")[1]):
@@ -196,7 +206,7 @@ def verify(work):
 
 
 def _run_model(project, body, rows, count):
-    payload = f"{len(rows)} {count}\n" + " ".join(map(str, body)) + "\n"
+    payload = f"{len(rows)} {count} {len(body)-SKIPPED}\n" + " ".join(map(str, body)) + "\n"
     payload += "".join(f"{x} {y} {flags}\n" for x, y, flags in rows)
     return subprocess.run([project / ".lake/build/bin/integer-probe"],
                           input=payload.encode("ascii"), cwd=project, capture_output=True, timeout=600)
@@ -228,5 +238,34 @@ def compare(project, flavor, capture):
                 x, y, flags = rows[i]
                 raise ValueError(f"{flavor} probe mismatch at case {i}, x={x:#x} y={y:#x} flags={flags}")
         raise ValueError(f"{flavor} incomplete or noncanonical probe output")
-    print(f"PASS {flavor} {len(rows)} cases, {len(body)-1} steps per case, "
+    print(f"PASS {flavor} {len(rows)} cases, {len(body)-SKIPPED} steps per case, "
           "outputs, PC, SP, NZCV and X19–X30", flush=True)
+
+
+def scalar_controls(project, flavor, capture):
+    """Mutate only model input. Require the specific single-result or PC failure."""
+    words, _, count, _ = capture
+    # Each of the first three changes leaves the instruction count intact.
+    for word, bit, x, slot, wrong in (
+        (0x9a810409, 10, 0, 84, 0),           # CSINC -> CSEL
+        (0x39800169, 22, 128, 175, 0xffffff80),  # LDRSB X -> W
+        (0xf2a00009, 5, 0, 192, 1 << 16),     # MOVK inserts a one
+    ):
+        body = list(words[1:-2])
+        body[body.index(word)] ^= 1 << bit
+        result = _run_model(project, body, [(x, 0, 0)], count)
+        want = list(expected(x, 0, 0))
+        if want[slot] == wrong:
+            raise ValueError("ineffective scalar control")
+        want[slot] = wrong
+        if result.returncode or result.stdout != (" ".join(map(str, want)) + "\n").encode():
+            raise ValueError(f"{flavor} unexpected mutation response for {word:#x}")
+    # Disable the skip in the first W CBZ or the bit-32 TBZ. Only one
+    # branch in the complementary pair changes, so the final PC is short.
+    for word, x in ((0x34000040, 1 << 32), (0xb6000040, 1)):
+        body = list(words[1:-2])
+        body[body.index(word)] ^= 1 << 31
+        result = _run_model(project, body, [(x, 0, 0)], count)
+        if result.returncode != 1 or b"wrong final state at case 0" not in result.stderr:
+            raise ValueError(f"{flavor} missed branch width mutation for {word:#x}")
+    print(f"PASS {flavor} five scalar single-bit controls, result slots and branch effects", flush=True)

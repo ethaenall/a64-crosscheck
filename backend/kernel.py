@@ -68,7 +68,7 @@ def audit(project, flavor):
         modules.append(module)
         namespace = "Backend" if file.stem == "Fields" else module
         names.extend(f"{namespace}.{n}" for n in re.findall(r"^theorem (\w+)", text, re.M))
-    if len(modules) != 25 or len(names) != 600 or len(set(names)) != len(names):
+    if len(modules) != 33 or len(names) != 642 or len(set(names)) != len(names):
         raise ValueError(f"unexpected {len(modules)} modules and {len(names)} theorems")
     replay = run(project, "lake", "env", "leanchecker", "-v", "Backend")
     if set(re.findall(r"^replaying (Backend\.\w+)$", replay, re.M)) != set(modules):
@@ -99,6 +99,7 @@ def verify(project, model, flavor, functions, rows, capture):
     print(f"PASS {flavor} built model tests, linked example and backend proofs", flush=True)
     integers.missing_store_control(project, flavor, capture)
     integers.compare(project, flavor, capture)
+    integers.scalar_controls(project, flavor, capture)
     audit(project, flavor)
 
 
@@ -116,7 +117,43 @@ MUTATIONS = (
     ("msub", "0x9B00_8000", "0x9B00_0000"),
     ("sbfm64", "0x9340_0000", "0xD340_0000"),
     ("rorv", "0x9AC0_2C00", "0x9AC0_2800"),
+    ("ldr_uoff", "0x3940_0000", "0x3900_0000"),
+    ("str_uoff", "0x3900_0000", "0x3800_0000"),
+    ("ldur", "0x3840_0000", "0x3840_0400"),
+    ("stur", "0x3800_0000", "0x3800_0400"),
+    ("ldp_post", "0xA8C0_0000", "0xA880_0000"),
+    ("stp_off", "0xA900_0000", "0xA900_8000"),
+    ("ldp_off", "0xA940_0000", "0xA940_8000"),
+    ("csel", "0x9A80_0000", "0x9A80_0400"),
+    ("cset", "0x9A9F_07E0", "0x9A9F_03E0"),
+    ("cbz", "0xB400_0000", "0x3400_0000"),
+    ("cbnz", "0xB500_0000", "0x3500_0000"),
+    ("movz", "0xD280_0000", "0x5280_0000"),
+    ("movn", "0x9280_0000", "0x1280_0000"),
+    ("movk", "0xF280_0000", "0x7280_0000"),
 )
+
+
+def _check_failures(case, names, result):
+    # FADD splits on its precision flag and CNT changes two bits. Both emit
+    # two contradictions, which could hide missing failures in a global tally.
+    expected = {}
+    for name in names:
+        start = case.index(":= by", case.index(f"theorem {name} "))
+        line = case.count("\n", 0, start) + 1
+        if name in ("stp_off", "ldp_off"):
+            # Setting instruction bit 15 forces the low displacement bit high.
+            expected[line] = ["offset_words[0] = true"]
+        else:
+            expected[line] = ["False"] * (2 if name in ("fadd", "cnt_8b") else 1)
+    errors = list(re.finditer(r"^Challenge.lean:(\d+):\d+: error: (.*)$", result.stdout, re.M))
+    if result.returncode != 1 or len(errors) != len(names):
+        raise ValueError(f"unexpected mutation diagnostics\n{result.stdout[-900:]}")
+    for i, error in enumerate(errors):
+        end = errors[i + 1].start() if i + 1 < len(errors) else len(result.stdout)
+        goals = re.findall(r"^⊢ (.*)$", result.stdout[error.end():end], re.M)
+        if error[2] != "unsolved goals" or goals != expected.pop(int(error[1]), None):
+            raise ValueError(f"unexpected mutation failure at {error[1]}: {error[2]} {goals}")
 
 
 def controls(project, text):
@@ -126,10 +163,12 @@ def controls(project, text):
     for altered in (False, True):
         source = text
         if altered:
-            for _, old, new in MUTATIONS:
-                if source.count(old) != 1:
+            for _, old, _ in MUTATIONS:
+                if text.count(old) != 1:
                     raise ValueError(f"expected one occurrence of {old}")
-                source = source.replace(old, new)
+            # Simultaneous substitution prevents a changed opcode from being changed again.
+            changes = {old: new for _, old, new in MUTATIONS}
+            source = re.sub("|".join(changes), lambda m: changes[m[0]], text)
         implementation = encoder.translate(encoder.parse(source))
         case = spec.replace("import Backend.Generated", implementation)
         source_file = project / "Challenge.lean"
@@ -141,12 +180,5 @@ def controls(project, text):
             if result.returncode:
                 raise RuntimeError(result.stdout[-1500:])
             continue
-        errors = re.findall(r"^Challenge.lean:(\d+):\d+: error: (.*)$", result.stdout, re.M)
-        expected = {case.count("\n", 0, case.index(":= by", case.index(f"theorem {name} "))) + 1
-                    for name in names}
-        if (result.returncode != 1 or len(errors) != len(names)
-                or {int(n) for n, _ in errors} != expected
-                or any(error != "unsolved goals" for _, error in errors)
-                or result.stdout.count("⊢ False") < len(names)):
-            raise ValueError(f"unexpected mutation diagnostics {errors}\n{result.stdout[-900:]}")
-    print(f"PASS Lean rejected {len(names)} changed opcodes at the expected field proofs", flush=True)
+        _check_failures(case, names, result)
+    print(f"PASS Lean rejected {len(names)} changed encodings at the expected field proofs", flush=True)

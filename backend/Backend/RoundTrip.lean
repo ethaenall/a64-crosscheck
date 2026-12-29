@@ -182,4 +182,40 @@ theorem ldp_post (rt rt2 rn : BitVec 5) (off : BitVec 7)
   · simp [h, diff]
   · simp [h1, h2, diff]
 
+theorem stp_post (rt rt2 rn : BitVec 5) (off : BitVec 7)
+    (safe : rn.toNat = 31 ∨ (rt.toFin ≠ rn.toFin ∧ rt2.toFin ≠ rn.toFin)) :
+    decode (0x2a2#10 ++ off ++ rt2 ++ rn ++ rt) =
+      some (.stp rt.toFin rt2.toFin rn.toFin 1 off.toNat) := by
+  decode_fields
+  rcases safe with h | ⟨h1, h2⟩
+  · simp [h]
+  · simp [h1, h2]
+
+theorem ldp_pre (rt rt2 rn : BitVec 5) (off : BitVec 7)
+    (safe : rn.toNat = 31 ∨ (rt.toFin ≠ rn.toFin ∧ rt2.toFin ≠ rn.toFin)) (diff : rt.toFin ≠ rt2.toFin) :
+    decode (0x2a7#10 ++ off ++ rt2 ++ rn ++ rt) =
+      some (.ldp rt.toFin rt2.toFin rn.toFin 3 off.toNat) := by
+  decode_fields
+  rcases safe with h | ⟨h1, h2⟩
+  · simp [h, diff]
+  · simp [h1, h2, diff]
+
+/-- The Mac encoder lacks test-bit branches. Encode b5 in bit 31,
+separately from b40 in bits 23:19. The shared decoder implements both. -/
+def testBit (nz : Bool) (rt : BitVec 5) (bit : Fin 64) (words : Word) : BitVec 32 :=
+  let tag : BitVec 8 := if bit.val < 32 then (if nz then 0x37 else 0x36)
+                          else (if nz then 0xb7 else 0xb6)
+  tag ++ BitVec.ofNat 5 bit.val ++ words.setWidth 14 ++ rt
+
+theorem decode_testBit (nz : Bool) (rt : BitVec 5) (bit : Fin 64) (words : Word) :
+    decode (testBit nz rt bit words) = some
+      (if nz then .tbnz rt.toFin bit (words.setWidth 14).toNat
+       else .tbz rt.toFin bit (words.setWidth 14).toNat) := by
+  have mk (x : Nat) (h : x = bit.val) : mkFin x 64 = some bit := by
+    rw [h, mkFin, dif_pos bit.isLt]
+  unfold testBit
+  cases nz <;> split <;> simp only [if_true, Bool.false_eq_true, if_false] <;> decode_fields
+  all_goals rw [mk _ (by rw [BitVec.toNat_ofNat]; omega)]
+  all_goals rfl
+
 end Backend.RoundTrip

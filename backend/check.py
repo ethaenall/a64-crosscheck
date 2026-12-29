@@ -115,6 +115,8 @@ def main():
                                 name, functions, rows, capture) for name in kernel.MODEL]
             native.native(repo, work / "oracle", rows)
             bufcheck.verify(repo, work / "buffer")
+            bufcheck.branch_limits(repo, work / "imm19")
+            bufcheck.stack_offsets(repo, work / "stack-offsets")
             linkcheck.verify(repo, work / "branches")
             movn.verify(work / "hardware")
             proof = contracts.verify(repo, work / "source")
@@ -127,7 +129,8 @@ def main():
             linked(repo, work)
             for job in jobs:
                 job.result()
-        kernel.controls(work / "foundation", fixed)
+        for name in kernel.MODEL:
+            kernel.controls(work / name, fixed)
     print("PASS backend checks complete (encoder milestone only)", flush=True)
 
 

@@ -6,9 +6,9 @@ import unittest
 from unittest.mock import patch
 
 if __package__:
-    from .macho import _text_image, adr_target, branch_target, checked_words, text_segment
+    from .macho import _text_image, adr_target, branch_target, checked_words, conditional_target, text_segment
 else:
-    from macho import _text_image, adr_target, branch_target, checked_words, text_segment
+    from macho import _text_image, adr_target, branch_target, checked_words, conditional_target, text_segment
 
 VM, OFF = 0x100000000, 512
 PC = VM + OFF
@@ -63,6 +63,18 @@ class ImageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "relocations"):
                 _text_image(data)
 
+    def test_relocation_attributes_and_file_alignment(self):
+        for flags in (0x80000500, 0x80000600, 0x80000700):
+            with self.assertRaisesRegex(ValueError, "relocations"):
+                _text_image(image(flags=flags))
+        # Shift the segment file mapping and section together so that the
+        # VM address still meets the declared 16-byte alignment.
+        data = bytearray(image(off=OFF + 4, align=4)) + bytes(4)
+        struct.pack_into("<Q", data, 32 + 40, 4)
+        with self.assertRaisesRegex(ValueError, "alignment"):
+            _text_image(data)
+        self.assertEqual(_text_image(image(align=4)), (PC, CODE))
+
     def test_failed_signature_or_changed_file(self):
         with patch("subprocess.run") as verify, patch.object(Path, "read_bytes") as read:
             read.return_value = image()
@@ -103,6 +115,20 @@ class WordTests(unittest.TestCase):
                          (PC+1, BL), (0, 0x97FFFFFF), (2**64-4, BL)):
             with self.subTest(pc=pc, word=word), self.assertRaises(ValueError):
                 branch_target(pc, word)
+
+    def test_compare_and_test_targets(self):
+        for base in (0x34000000, 0x35000000, 0xb4000000, 0xb5000000,
+                     0x36000000, 0x37000000, 0xb6000000, 0xb7000000):
+            limit = 8192 if base & (1 << 25) else 262144
+            for delta in (-limit, -1, 0, 1, limit - 1):
+                word = base | (delta % (2 * limit)) << 5 | 31
+                if limit == 8192:
+                    word |= 31 << 19
+                self.assertEqual(conditional_target(PC, word), PC + delta * 4)
+        for pc, word in ((PC + 1, 0xb4000000), (0, 0xb4800000), (2**64-4, 0x36000020),
+                         (PC, 0x54000000), (PC, -1), (PC, 0x134000000), (PC, True)):
+            with self.assertRaises(ValueError):
+                conditional_target(pc, word)
 
     def test_adr_byte_targets_and_limits(self):
         for word, delta in ((0x10000000, 0), (0x30000000, 1), (0x50000000, 2),

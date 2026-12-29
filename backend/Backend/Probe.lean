@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
-import Backend.Extra
+import Backend.Access
 import Mixed.Templates
 
 /-! Execute the checked Mach-O probe body between its NZCV setup and
@@ -25,12 +25,39 @@ private def storedWord {n : Nat} (mem : Nat → Option (BitVec n)) (addr : Nat) 
     value := value + (cell.toNat <<< (j * n))
   return value
 
+/-- Read each output at the store that produces it. Looking up every slot
+through the final chain of functional updates costs quadratic time. -/
+private def observe (s t : State) (xs : List (Nat × Option Nat)) :=
+  match s.code s.pc.toNat >>= decode with
+  | some (.str _ base slot) =>
+    if base = 2 ∧ slot < 4095 then
+      (slot, storedWord t.mem (0x400000 + 8*slot)) :: xs
+    else xs
+  | _ => xs
+
+def recorded : Nat → State → Option (State × List (Nat × Option Nat))
+  | 0, s => some (s, [])
+  | n+1, s => Access.step s >>= fun t =>
+    (recorded n t).map fun (u, xs) => (u, observe s t xs)
+
+theorem recorded_run (n : Nat) (s : State) :
+    (recorded n s).map Prod.fst = Access.run n s := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    rw [recorded, Access.run]
+    cases Access.step s with
+    | none => rfl
+    | some t =>
+      simp only [Option.bind_eq_bind, Option.bind_some, ← ih]
+      cases recorded n t <;> rfl
+
 def check : IO Unit := do
   let input ← IO.getStdin
-  let [count, width] ← numbers input | throw (IO.userError "expected case count and width")
+  let [count, width, steps] ← numbers input | throw (IO.userError "expected case count, width and steps")
   let words ← numbers input
   unless 0 < count && count ≤ 4096 && 0 < width && width < 4095 &&
-      1 < words.length && words.length ≤ 1024 && words.all (· < 2^32) do
+      0 < steps && steps ≤ words.length && 1 < words.length && words.length ≤ 1024 && words.all (· < 2^32) do
     throw (IO.userError "invalid probe dimensions")
   let image := (words.map (BitVec.ofNat 32)).toArray
   let base := 0x200000
@@ -46,16 +73,22 @@ def check : IO Unit := do
       code := Mixed.imageAt base image
       sp := 0x800000
       mem := fun _ => none }
-    -- Both BLRs execute a local leaf. One word is skipped by BR.
-    let some t := Backend.Extra.run (image.size - 1) s
+    let some (t, writes) := recorded steps s
       | throw (IO.userError s!"probe stopped early at case {i}")
     unless t.pc.toNat == base + 4 * image.size && t.sp == s.sp && t.flags == s.flags &&
         (List.range 12).all (fun j => t.regs (Fin.ofNat 32 (19+j)) == s.regs (Fin.ofNat 32 (19+j))) &&
         storedWord t.mem (output.toNat + 32760) == some y do
       throw (IO.userError s!"wrong final state at case {i}")
+    let slots := writes.toArray
+    unless slots.size == width do throw (IO.userError s!"wrong store count at case {i}")
     let results ← (List.range width).mapM fun j => do
-      let some value := storedWord t.mem (output.toNat + 8*j)
+      let some (slot, some value) := slots[j]?
         | throw (IO.userError s!"missing store at case {i}, result {j}")
+      unless slot == j do
+        throw (IO.userError s!"missing store at case {i}, result {j}")
+      -- Rotate a final-memory check across all positions, including zero.
+      if j == i % width && storedWord t.mem (output.toNat + 8*j) != some value then
+        throw (IO.userError s!"overwritten result at case {i}, result {j}")
       pure (toString value)
     IO.println (String.intercalate " " results)
   unless (← input.getLine).isEmpty do throw (IO.userError "trailing input")
