@@ -23,3 +23,8 @@ python3 tools/overlap.py mixed-23.json mixed-20261224.json --baseline calls-23.j
 ```
 
 Use the full recordings as inputs. The files here contain only summaries for [seed 23](mixed-23.json), [its replay](replay-23.json), [seed 20261224](mixed-20261224.json), [calls](calls-23.json) and [overlap](overlap.json). The installed Python package reproduced the first mixed recording byte for byte. Both original project snapshots replayed it using the bundled reader.
+
+
+## Darwin lookup at error 107
+
+The [halfword replay](../conformance/wide/README.md) compares a saved [M5 Pro capture](wide-m5.json) on macOS 27.2 with the Foundation model and a Python reference. Each clean configuration agreed on all 4,408 inputs. All 16 faulty configurations gave the expected differences, including four where only X9 changed. These checks are separate from the 0.1.1 release.

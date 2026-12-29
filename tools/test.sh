@@ -11,3 +11,4 @@ for folder in tests proofs compiler compiler/reader backend backend/source backe
 done
 python3 -IB candidate/matrix.py candidate/evidence
 python3 -IB -m unittest discover -s conformance/errno
+python3 -IB -m unittest discover -s conformance/wide
