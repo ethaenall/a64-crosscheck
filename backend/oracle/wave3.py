@@ -75,13 +75,16 @@ def expected(x, y, flags):
         yield old
         yield 1  # CLREX invalidates the exclusive reservation.
         yield x
+        yield old  # LDAR before the first CAS overwrites its register.
         yield old
         yield (x & ~mask) | val
         yield val
-        yield (x & ~mask) | val
+        # The second comparison succeeds exactly when the low fields match.
+        yield (x & ~mask) | (old ^ 1 if old == val else val)
         mx = max(signed(x, width), signed(y, width))
         mn = min(signed(x, width), signed(y, width))
         for new in (old+val, old & ~val, old ^ val, old | val, mx, mn, max(old, val), min(old, val), val):
+            yield old
             yield (x & ~mask) | (new & mask)
 
 
@@ -156,10 +159,14 @@ def emit_body(emit, store):
         result("mrs x9, nzcv", 0xd53b4209)
         emit("msr nzcv, x3", 0xd51b4203)
     emit("add x11, x2, #3584", 0x9138004b)
+    # Flip a bit in every supported width. A lost STLR or LDAR leaves
+    # the wrong value in memory or X9, even when X0 and X1 are equal.
+    emit("movz x13, #1", 0xd280002d)
+    emit("eor x13, x0, x13", 0xca0d000d)
     for size, suffix in enumerate(("b", "h", "", "")):
         r = "x" if size == 3 else "w"
         base = (size << 30) | (11 << 5)
-        emit("str x0, [x11]", 0xf9000160)
+        emit("str x13, [x11]", 0xf900016d)
         emit(f"stlr{suffix} {r}0, [x11]", base | 0x089ffc00)
         emit("dmb ish", 0xd5033bbf)
         emit(f"ldaxr{suffix} {r}9, [x11]", base | 0x085ffc09)
@@ -168,13 +175,18 @@ def emit_body(emit, store):
         store()
         store(10)
         result("ldr x9, [x11]", 0xf9400169)
-        emit(f"ldar{suffix} {r}9, [x11]", base | 0x08dffc09)
+        emit("mov x9, x13", 0xaa0d03e9)
+        result(f"ldar{suffix} {r}9, [x11]", base | 0x08dffc09)
         result(f"casal{suffix} {r}9, {r}1, [x11]", base | 0x08e9fc01)
         result("ldr x9, [x11]", 0xf9400169)
         emit("mov x9, x0", 0xaa0003e9)
-        result(f"casal{suffix} {r}9, {r}1, [x11]", base | 0x08e9fc01)
+        result(f"casal{suffix} {r}9, {r}13, [x11]", base | 0x08e9fc0d)
         result("ldr x9, [x11]", 0xf9400169)
         for j, op in enumerate(LSE):
+            # Alternate registers so a missing old-value write cannot
+            # silently reuse the previous operation's identical result.
+            old, new = (10, 9) if j % 2 == 0 else (9, 10)
             emit("str x0, [x11]", 0xf9000160)
-            emit(f"{op}al{suffix} {r}1, {r}10, [x11]", base | 0x38e1000a | (j << 12))
-            result("ldr x9, [x11]", 0xf9400169)
+            emit(f"{op}al{suffix} {r}1, {r}{old}, [x11]", base | 0x38e10000 | (j << 12) | old)
+            emit(f"ldr x{new}, [x11]", 0xf9400160 | new)
+            store(old, new)

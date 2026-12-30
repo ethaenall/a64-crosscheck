@@ -11,7 +11,7 @@ from pathlib import Path
 import encoder
 import layouts
 import reference
-from oracle import integers
+from oracle import integers, stlxr
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "proofs"))
@@ -100,6 +100,8 @@ def verify(project, model, flavor, functions, rows, capture):
     integers.missing_store_control(project, flavor, capture)
     integers.compare(project, flavor, capture)
     integers.scalar_controls(project, flavor, capture)
+    integers.atomic_controls(project, flavor, capture)
+    stlxr.dispatch(project, flavor)
     audit(project, flavor)
 
 

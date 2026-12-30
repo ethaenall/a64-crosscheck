@@ -1,5 +1,7 @@
 # ARM64 arithmetic, atomics, scalar FP and two compiled comparisons
 
+These counts describe the original probe before the atomic corrections. The [atomic review](arm64-atomic-review.md) adds measurements and stricter operand checks.
+
 Local verification on Apple Silicon, 29 December 2026. [Wave 2](arm64-proofs-w2.md) had **642 public backend theorems in 33 modules per model**. This change adds 74 in 11 modules, bringing the count to **716 in 44 modules**. The compiled-program library is counted separately.
 
 ## What the compiler emitted

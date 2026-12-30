@@ -91,7 +91,9 @@ class IntegerTests(unittest.TestCase):
         self.assertEqual(rows, probe.inputs())
         self.assertEqual({f for _, _, f in rows}, set(range(16)))
         code, count = probe.program()
-        self.assertEqual((len(code), count), (997, 337))
+        self.assertEqual((len(code), count), (1011, 377))
+        self.assertLessEqual(4 * len(code), 4096)
+        self.assertLessEqual(8 * count, 3584 - 512)
         self.assertEqual([w for _, w in code[:3]], [0xd51b4203, 0xa9bf7bfd, 0x910003fd])
         self.assertEqual([w for _, w in code[-3:]], [0xa8c17bfd, 0xd53b4200, 0xd65f03c0])
         self.assertEqual([w for asm, w in code if asm.startswith("blr")],
@@ -109,6 +111,25 @@ class IntegerTests(unittest.TestCase):
         values = tuple(probe.expected(probe.MASK, probe.MASK, 2))
         self.assertEqual(values[266], 6 << 28)
         self.assertEqual(values[271], 10 << 28)
+
+    def test_atomic_results(self):
+        # Upper bits deliberately differ. CAS compares only the addressed width.
+        x, y = 0xdeadbeef12340081, 0x0102030405060081
+        values = tuple(probe.expected(x, y))
+        for i, bits in enumerate((8, 16, 32, 64)):
+            mask = (1 << bits) - 1
+            old, new = x & mask, y & mask
+            updated = (x & ~mask) | new
+            offset = 273 + 26*i
+            got = values[offset:offset+26]
+            self.assertEqual(got[:8], (old, 1, x, old, old, updated, new,
+                                       x ^ 1 if bits <= 16 else updated))
+            self.assertEqual(got[8::2], (old,) * 9)
+            self.assertEqual(got[9], (x & ~mask) | ((old + new) & mask))
+            self.assertEqual(got[-1], updated)
+        # The signed maximum and unsigned minimum must keep the low 0x7f.
+        byte = tuple(probe.expected(0x1280, 0x7f))[273:299]
+        self.assertEqual(byte[17:25:2], (0x127f, 0x1280, 0x1280, 0x127f))
 
     def test_both_widths_and_bit_indices(self):
         code, _ = probe.program()
@@ -200,6 +221,41 @@ class IntegerTests(unittest.TestCase):
             run.side_effect = failures[:index] + [CompletedProcess([], 1, b"", b"unrelated")]
             with self.assertRaises(ValueError):
                 probe.scalar_controls(None, "test", capture)
+
+    @patch("oracle.integers._run_model")
+    def test_atomic_controls_require_exact_changes(self, run):
+        from subprocess import CompletedProcess
+        code, count = probe.program()
+        words = [w for _, w in code]
+        capture = words, [], count, b""
+        failures = []
+        for fault in range(4):
+            output = []
+            for y in (0x3a, 0x7a):
+                row = list(probe.expected(0x55, y))
+                for at in range(273, count, 26):
+                    if fault == 0:
+                        row[at:at+5] = [0x54, 1, 0x54, 0x54, 0x54]
+                    elif fault == 1:
+                        row[at+3:at+8] = [0x54, 0x55, 0x55, 0x55, 0x54]
+                    elif fault == 2:
+                        row[at+7] = 0x54
+                    else:
+                        low, high = sorted((0x55, y))
+                        row[at+8:at+26:2] = [1, 0x55+y, 0x55 & ~y, 0x55 ^ y, 0x55 | y,
+                                             high, low, high, low]
+                output.append(" ".join(map(str, row)) + "\n")
+            failures.append(CompletedProcess([], 0, "".join(output).encode("ascii"), b""))
+        failures.append(CompletedProcess([], 1, b"", b"missing store at case 0, result 281\n"))
+        run.side_effect = failures
+        with patch("builtins.print"):
+            probe.atomic_controls(None, "test", capture)
+        self.assertEqual([sum(x != y for x, y in zip(words[1:-2], call.args[1]))
+                          for call in run.call_args_list], [4, 4, 4, 36, 1])
+        for i in range(5):
+            run.side_effect = failures[:i] + [CompletedProcess([], 1, b"", b"unrelated error")]
+            with self.assertRaises(ValueError):
+                probe.atomic_controls(None, "test", capture)
 
     @patch("oracle.integers.subprocess.run")
     def test_model_must_match_capture_exactly(self, run):

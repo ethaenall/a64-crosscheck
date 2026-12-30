@@ -110,11 +110,13 @@ The [proof guide](proofs/README.md) gives the exact theorem, the address assumpt
 
 ## Check code emitted by Rattle on Apple silicon
 
-The earlier [compiler verification guide](compiler/README.md) follows a proved Rattle program into its signed Mach-O executable. A Lean theorem checks the linked distance function for all unsigned 64-bit input pairs. Nine concrete callers and a full-width native comparison exercise the result on hardware. [Local evidence](results/compiler.md)
+The [compiler verification guide](compiler/README.md) follows three proved Rattle programs into their signed Mach-O executables. Lean checks unsigned [distance](results/compiler.md), [minimum and maximum](results/arm64-proofs-w3.md) for every pair of 64-bit inputs. Eleven concrete callers and full-width native comparisons exercise the results on hardware.
 
 ## Check the ARM64 backend
 
 The [backend guide](backend/README.md) covers the 119 instruction encoders, five fixed words and a smaller set of execution and linker proofs. It includes two proposed fixes for signed conversions in checked Rattle code. The [results](results/backend.md) distinguish the formal claims from assembler, interpreter and hardware tests.
+
+The [integer and indirect-call checks](results/arm64-proofs.md) follow 12 more encodings through a local decoder extension. The [memory, branch and ABI checks](results/arm64-proofs-w2.md) add byte-level stores, select and test-bit semantics, wide constants and nested calls. [Wave 3](results/arm64-proofs-w3.md) adds multiply, bit operations, scalar FP, NEON, single-thread atomics and system events. The [revised Apple Silicon probe](results/arm64-atomic-review.md) checks 377 results per input pair against both extended models, including the returned value and the memory update for each atomic exchange.
 
 ## Cite a result
 

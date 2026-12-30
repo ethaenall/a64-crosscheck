@@ -33,6 +33,14 @@ private def observe (s t : State) (xs : List (Nat × Option Nat)) :=
     if base = 2 ∧ slot < 4095 then
       (slot, storedWord t.mem (0x400000 + 8*slot)) :: xs
     else xs
+  | some (.stp _ _ base mode delta) =>
+    -- Only the atomic output pairs use X12 with post-index +16.
+    -- Recover each actual slot from the address before writeback.
+    let addr := (s.regs base).toNat
+    if base = 12 ∧ mode = 1 ∧ delta = 2 ∧ 0x400000 ≤ addr ∧ addr % 8 = 0 then
+      let slot := (addr - 0x400000) / 8
+      (slot, storedWord t.mem addr) :: (slot + 1, storedWord t.mem (addr + 8)) :: xs
+    else xs
   | _ => xs
 
 def recorded : Nat → Machine.CPU → Option (Machine.CPU × List (Nat × Option Nat))

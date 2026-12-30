@@ -77,14 +77,24 @@ def program():
     """Bounded assembly, with independent words for the signed image check."""
     code = []
     count = 0
+    next_pair = None
 
     def emit(asm, word):
         code.append((asm, word))
 
-    def store(reg=9):
-        nonlocal count
-        emit(f"str x{reg}, [x2, #{8 * count}]", 0xf9000040 | (count << 10) | reg)
-        count += 1
+    def store(reg=9, second=None):
+        nonlocal count, next_pair
+        if second is None:
+            emit(f"str x{reg}, [x2, #{8 * count}]", 0xf9000040 | (count << 10) | reg)
+            count += 1
+            return
+        # Keep the probe on one 4 KiB page. Each STP records the old
+        # register value and the full memory word after an atomic update.
+        if count != next_pair:
+            emit(f"add x12, x2, #{8 * count}", 0x9100004c | (8 * count << 10))
+        emit(f"stp x{reg}, x{second}, [x12], #16", 0xa8810180 | (second << 10) | reg)
+        count += 2
+        next_pair = count
 
     emit("msr nzcv, x3", 0xd51b4203)
     emit("stp x29, x30, [sp, #-16]!", 0xa9bf7bfd)
@@ -276,3 +286,57 @@ def scalar_controls(project, flavor, capture):
         if result.returncode != 1 or b"wrong final state at case 0" not in result.stderr:
             raise ValueError(f"{flavor} missed branch width mutation for {word:#x}")
     print(f"PASS {flavor} five scalar single-bit controls, result slots and branch effects", flush=True)
+
+
+def atomic_controls(project, flavor, capture):
+    """Damage only the Lean input. Check each changed slot and every unchanged neighbor."""
+    words, _, count, _ = capture
+    rows = [(0x55, 0x3a, 0), (0x55, 0x7a, 0)]  # Both sides of min and max.
+    clean = [list(expected(*row)) for row in rows]
+    start = count - 4 * 26
+    for fault in ("lost STLR", "lost LDAR", "unconditional CAS", "lost exchange results"):
+        body = list(words[1:-2])
+        want = [row.copy() for row in clean]
+        for size in range(4):
+            base = (size << 30) | (11 << 5)
+            slot = start + size * 26
+            if fault == "lost STLR":
+                body[body.index(base | 0x089ffc00)] = 0xd503201f  # NOP
+                for values in want:
+                    for j in (0, 2, 3, 4):
+                        values[slot + j] = 0x54
+            elif fault == "lost LDAR":
+                body[body.index(base | 0x08dffc09)] = 0xd503201f
+                for values in want:
+                    # The first CAS fails, so the second succeeds.
+                    values[slot + 3:slot + 8] = [0x54, 0x55, 0x55, 0x55, 0x54]
+            elif fault == "unconditional CAS":
+                body[body.index(base | 0x08e9fc0d)] = base | 0x38ed8009  # SWPAL
+                for values in want:
+                    values[slot + 7] = 0x54
+            else:
+                for j in range(len(wave3.LSE)):
+                    old = 10 if j % 2 == 0 else 9
+                    op = base | 0x38e10000 | (j << 12) | old
+                    body[body.index(op)] = op | 31  # Discard old value into ZR.
+                    pos = slot + 8 + 2*j
+                    for values in want:
+                        # Stale register holds the exclusive status or the prior reload.
+                        values[pos] = 1 if j == 0 else values[pos - 1]
+                    if all(values[pos] == 0x55 for values in want):
+                        raise ValueError(f"ineffective exchange control at slot {pos}")
+        result = _run_model(project, body, rows, count)
+        output = "".join(" ".join(map(str, values)) + "\n" for values in want).encode("ascii")
+        if want == clean or result.returncode or result.stdout != output:
+            raise ValueError(f"{flavor} unexpected mutation response for {fault}")
+
+    # Move the first pair by one slot. A count-only observer would accept it.
+    body = list(words[1:-2])
+    first = start + 8
+    index = body.index(0x9100004c | (8 * first << 10))
+    body[index] += 8 << 10
+    result = _run_model(project, body, rows[:1], count)
+    reason = f"missing store at case 0, result {first}\n".encode("ascii")
+    if result.returncode != 1 or reason not in result.stderr:
+        raise ValueError(f"{flavor} missed redirected output pair: {result.stderr[-1200:]!r}")
+    print(f"PASS {flavor} five atomic controls, four widths and all exchange results", flush=True)

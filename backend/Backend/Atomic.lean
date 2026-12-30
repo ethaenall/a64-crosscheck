@@ -107,7 +107,15 @@ def update (k : Kind) (w : BitVec 2) (old x : Word) : Word :=
     | _ => b
   v.setWidth 64
 
-def execute (s : State) (token : Token) (op : Op) : State × Token :=
+-- Keep field decoding total for emitted words. STLXR status overlapping
+-- a source is constrained unpredictable. Register 31 denotes SP as a
+-- base and the zero register as a status or data operand.
+def allowed (op : Op) : Bool :=
+  match op.kind with
+  | .stlxr => op.rs != op.rt && (op.rn == 31 || op.rs != op.rn)
+  | _ => true
+
+def execute (s : State) (token : Token) (op : Op) (_ : allowed op = true) : State × Token :=
   let a := readRegSP s op.rn
   let w := op.size
   let x := readReg s op.rs
@@ -125,13 +133,30 @@ def execute (s : State) (token : Token) (op : Op) : State × Token :=
     (writeReg t op.rs old, none)
   | k => (writeReg (store s a w (update k w old x)) op.rt old, none)
 
-def step (s : State) (token : Token) :=
-  (s.code s.pc.toNat >>= parse).map (execute s token)
+def step (s : State) (token : Token) : Option (State × Token) := do
+  let op ← s.code s.pc.toNat >>= parse
+  if h : allowed op = true then some (execute s token op h) else none
 
 theorem step_atomic (s : State) (token : Token) (k : Kind) (w : BitVec 2) (r t n : BitVec 32)
+    (ok : allowed ⟨k,w,source k r,reg t,reg n⟩ = true)
     (h : s.code s.pc.toNat = some (emit k w r t n)) :
-    step s token = some (execute s token ⟨k,w,source k r,reg t,reg n⟩) := by
-  simp only [step, h, Option.bind_eq_bind, Option.bind_some, decode_atomic, Option.map_some]
+    step s token = some (execute s token ⟨k,w,source k r,reg t,reg n⟩ ok) := by
+  simp only [step, h, Option.bind_eq_bind, Option.bind_some, decode_atomic, dif_pos ok]
+
+-- Check aliases after masking to five bits, for all four widths.
+example (s : State) (token : Token) (w : BitVec 2) (r t n : BitVec 32)
+    (alias : reg r = reg t ∨ (reg n ≠ 31 ∧ reg r = reg n))
+    (h : s.code s.pc.toNat = some (emit .stlxr w r t n)) : step s token = none := by
+  have bad : allowed ⟨.stlxr,w,source .stlxr r,reg t,reg n⟩ ≠ true := by
+    simp only [allowed, source]
+    rcases alias with v | ⟨base, same⟩
+    · rw [v, bne_self_eq_false, Bool.false_and]; decide
+    · rw [same, bne_self_eq_false, beq_eq_false_iff_ne.mpr base,
+        Bool.false_or, Bool.and_false]; decide
+  simp only [step, h, Option.bind_eq_bind, Option.bind_some, decode_atomic, dif_neg bad]
+
+example : allowed ⟨.stlxr,3,31,6,31⟩ = true ∧ allowed ⟨.stlxr,3,31,31,6⟩ = false ∧
+    allowed ⟨.stlxr,3,5,6,6⟩ = true := by decide +kernel
 
 theorem reload (s : State) (a x : Word) (w : BitVec 2) :
     load (store s a w x) a w = trim w x := by
@@ -157,13 +182,17 @@ def exchange : Kind → Bool
   | .lduminal | .swpal => true
   | _ => false
 
+private theorem allowed_exchange (k : Kind) (w : BitVec 2) (r t n : Fin 32)
+    (h : exchange k = true) : allowed ⟨k,w,r,t,n⟩ = true := by
+  cases k <;> first | rfl | contradiction
+
 theorem read_modify_write (s : State) (token : Token) (k : Kind) (w : BitVec 2)
     (r t n : Fin 32) (valid : exchange k = true) :
     let a := readRegSP s n
     let old := load s a w
-    let u := (execute s token ⟨k,w,r,t,n⟩).1
+    let u := (execute s token ⟨k,w,r,t,n⟩ (allowed_exchange k w r t n valid)).1
     (t ≠ 31 → u.regs t = old) ∧ load u a w = trim w (update k w old (readReg s r)) := by
-  have eq : (execute s token ⟨k,w,r,t,n⟩).1 =
+  have eq : (execute s token ⟨k,w,r,t,n⟩ (allowed_exchange k w r t n valid)).1 =
       writeReg (store s (readRegSP s n) w
         (update k w (load s (readRegSP s n) w) (readReg s r))) t (load s (readRegSP s n) w) := by
     cases k <;> first | rfl | contradiction
@@ -176,8 +205,8 @@ theorem read_modify_write (s : State) (token : Token) (k : Kind) (w : BitVec 2)
 
 theorem release_acquire (s : State) (token : Token) (w : BitVec 2) (t d n : Fin 32)
     (valid : d ≠ 31) :
-    let u := execute s token ⟨.stlr,w,31,t,n⟩
-    let v := execute u.1 u.2 ⟨.ldar,w,31,d,n⟩
+    let u := execute s token ⟨.stlr,w,31,t,n⟩ rfl
+    let v := execute u.1 u.2 ⟨.ldar,w,31,d,n⟩ rfl
     v.1.regs d = trim w (readReg s t) := by
   exact ((written (nextPc (store s (readRegSP s n) w (readReg s t))) d
     (load (store s (readRegSP s n) w (readReg s t)) (readRegSP s n) w)).2 valid).trans
@@ -186,7 +215,7 @@ theorem release_acquire (s : State) (token : Token) (w : BitVec 2) (t d n : Fin 
 theorem cas_effect (s : State) (token : Token) (w : BitVec 2) (r t n : Fin 32) :
     let a := readRegSP s n
     let old := load s a w
-    let u := (execute s token ⟨.casal,w,r,t,n⟩).1
+    let u := (execute s token ⟨.casal,w,r,t,n⟩ rfl).1
     (r ≠ 31 → u.regs r = old) ∧
     load u a w = if old == trim w (readReg s r) then trim w (readReg s t) else old := by
   dsimp only [execute]
@@ -199,9 +228,10 @@ theorem cas_effect (s : State) (token : Token) (w : BitVec 2) (r t n : Fin 32) :
     rw [(written ..).1]
     rfl
 
-theorem exclusive (s : State) (w : BitVec 2) (n t r : Fin 32) (valid : r ≠ 31) :
+theorem exclusive (s : State) (w : BitVec 2) (n t r : Fin 32) (valid : r ≠ 31)
+    (ok : allowed ⟨.stlxr,w,r,t,n⟩ = true) :
     let a := readRegSP s n
-    let u := execute s (some (a,w)) ⟨.stlxr,w,r,t,n⟩
+    let u := execute s (some (a,w)) ⟨.stlxr,w,r,t,n⟩ ok
     u.1.regs r = 0 ∧ load u.1 a w = trim w (readReg s t) ∧ u.2 = none := by
   simp only [execute, beq_self_eq_true, if_true]
   refine ⟨(written ..).2 valid, ?_, trivial⟩
@@ -209,8 +239,9 @@ theorem exclusive (s : State) (w : BitVec 2) (n t r : Fin 32) (valid : r ≠ 31)
   rw [(written ..).1]
   exact reload s _ _ w
 
-theorem lost (s : State) (w : BitVec 2) (n t r : Fin 32) (valid : r ≠ 31) :
-    let u := execute s none ⟨.stlxr,w,r,t,n⟩
+theorem lost (s : State) (w : BitVec 2) (n t r : Fin 32) (valid : r ≠ 31)
+    (ok : allowed ⟨.stlxr,w,r,t,n⟩ = true) :
+    let u := execute s none ⟨.stlxr,w,r,t,n⟩ ok
     u.1.regs r = 1 ∧ u.1.mem = s.mem ∧ u.2 = none :=
   ⟨(written (nextPc s) r 1).2 valid, (written (nextPc s) r 1).1, rfl⟩
 

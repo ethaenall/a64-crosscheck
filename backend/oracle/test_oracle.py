@@ -14,6 +14,28 @@ else:
 
 class AssemblerTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "requires Apple's ARM64 assembler")
+    def test_exclusive_store_registers(self):
+        cmd = ["/usr/bin/cc", "-arch", "arm64", "-c", "-x", "assembler", "-", "-o", "test.o"]
+        with tempfile.TemporaryDirectory() as work:
+            for suffix, r in (("b", "w"), ("h", "w"), ("", "w"), ("", "x")):
+                for args, valid in (
+                    (f"w5, {r}6, [x7]", True),
+                    (f"w5, {r}6, [x6]", True),
+                    (f"wzr, {r}6, [sp]", True),
+                    (f"w5, {r}5, [x7]", False),
+                    (f"w5, {r}6, [x5]", False),
+                    (f"wzr, {r}zr, [x7]", False),
+                ):
+                    asm = f"stlxr{suffix} {args}"
+                    with self.subTest(asm=asm):
+                        result = subprocess.run(cmd, input=f".text\n{asm}\n", cwd=work,
+                                                text=True, capture_output=True, timeout=30)
+                        self.assertEqual(result.returncode, 0 if valid else 1, result.stderr)
+                        if not valid:
+                            self.assertIn("unpredictable STXR instruction", result.stderr)
+                            self.assertIn(asm, result.stderr.splitlines())
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires Apple's ARM64 assembler")
     def test_immediate_boundaries(self):
         # Large unaligned LDR offsets cannot silently become an unscaled LDUR.
         pairs = (
