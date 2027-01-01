@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline checks. Neither Lean nor a Darwin toolchain is needed here."""
 from hashlib import sha256
+from pathlib import Path
 import struct
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -65,6 +67,21 @@ class Capture(unittest.TestCase):
         self.assertEqual(run.expected(107), (2**64 - 1, 0x60000000, 107))
         self.assertEqual(run.expected(108), (2**64 - 108, 0x20000000, run.SENTINEL))
         self.assertEqual(run.expected(2**64 - 1), (1, 0xa0000000, run.SENTINEL))
+
+    def test_fault_must_change_the_right_fields(self):
+        # A flag-only error at the right input used to pass every faulty variant.
+        for variant, changed in run.FAULTS.items():
+            if variant == "clean":
+                continue
+            with self.subTest(variant=variant), tempfile.TemporaryDirectory() as folder:
+                output = bytearray()
+                for x in changed:
+                    result, flags, offset = run.expected(x)
+                    output.extend(struct.pack("<QQQ", result, flags ^ 0x40000000, offset))
+                with patch.object(run, "run", return_value=bytes(output)), patch.object(
+                    run, "read_body", return_value=(0, run.expected_body(variant))
+                ), self.assertRaisesRegex(ValueError, "wrong result"):
+                    run.capture(Path(folder), 0, variant, changed)
 
     def test_signed_overflow_in_compare(self):
         for x in (2**63, 2**63 + 106):

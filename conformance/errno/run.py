@@ -18,19 +18,24 @@ from darwin_probe import MASK, SENTINEL, comparison_flags, inputs, read_body, ru
 FAULTS = {"clean": [], "signed": [104, 105], "early": [107], "entry60": [60]}
 
 
-def expected(x):
+def expected(x, variant="clean"):
     """X0, NZCV from CMP X0, #107, then table-relative X9 or its entry value."""
     flags = comparison_flags(x)
-    if x <= 107:
-        return -REFERENCE[x] & MASK, flags, x
-    return -x & MASK, flags, SENTINEL
+    if x > 107 or (variant == "early" and x == 107):
+        return -x & MASK, flags, SENTINEL
+    byte = REFERENCE[x]
+    if variant == "signed" and byte >= 128:
+        byte -= 256
+    if variant == "entry60" and x == 60:
+        byte ^= 1
+    return -byte & MASK, flags, x
 
 
-def discrepancies(values, output):
+def discrepancies(values, output, variant="clean"):
     if len(output) != 24 * len(values):
         raise ValueError("wrong capture length")
     rows = struct.iter_unpack("<QQQ", output)
-    return [x for x, row in zip(values, rows) if row != expected(x)]
+    return [x for x, row in zip(values, rows) if row != expected(x, variant)]
 
 
 def expected_body(variant):
@@ -64,6 +69,10 @@ def capture(work, alignment, variant, values):
     changed = discrepancies(values, output)
     if changed != FAULTS[variant]:
         raise ValueError(f"{variant} changed {len(changed)} inputs, first ten {changed[:10]}")
+    if variant != "clean":
+        wrong = discrepancies(values, output, variant)
+        if wrong:
+            raise ValueError(f"{variant} produced the wrong result, flags or X9 at input {wrong[0]}")
     return dict(alignment=alignment, variant=variant, cases=len(values),
                 disagreements=changed, rows_sha256=sha256(output).hexdigest(),
                 image_sha256=sha256(body).hexdigest())
