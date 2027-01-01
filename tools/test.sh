@@ -3,6 +3,7 @@
 # Run modules with distinct local import roots in separate Python interpreters.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+python3 -IB -m unittest discover -s conformance/blr
 export PYTHONDONTWRITEBYTECODE=1
 python3 -IB examples/mac-first-run/test_inventory.py
 python3 -m a64check replay
