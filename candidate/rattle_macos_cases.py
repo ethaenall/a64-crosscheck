@@ -28,13 +28,21 @@ def output(name, done, expected):
         raise ValueError(f"{name}: expected {expected!r}, got {done.stdout[:300]!r}")
 
 
-def diagnostic(stderr, message, location):
-    # Check the location belonging to this error, even with several edits on stderr.
+def diagnostics(stderr, folder, relative, expected, *, cargo=False):
+    """Match each error to its own source location in edit order."""
     lines = stderr.splitlines()
-    for error, place in zip(lines, lines[1:]):
-        if error == f"error: {message}" and place.lstrip().startswith("--> ") and place.endswith(location):
-            return
-    raise ValueError(f"missing {message!r} at {location}: {stderr[-1000:]}")
+    errors = [i for i, line in enumerate(lines) if line.lstrip().startswith("error:")]
+    # cargo-rattle can append its own build summary after the compiler errors.
+    if cargo and errors and lines[errors[-1]] == "error: could not compile `sample`":
+        errors.pop()
+    if len(errors) != len(expected):
+        raise ValueError(f"{relative}: expected {len(expected)} errors, got {len(errors)}")
+    paths = (relative, f"./{relative}", str(folder / relative))
+    for i, (message, location) in zip(errors, expected):
+        places = {f"--> {path}:{location}" for path in paths}
+        if (lines[i] != f"error: {message}" or i + 1 == len(lines)
+                or lines[i + 1].lstrip() not in places):
+            raise ValueError(f"expected {message!r} at {relative}:{location}")
 
 
 def deployment(run, name, exe):
@@ -94,7 +102,7 @@ def project(package, work, run):
     if refused.returncode != 101:
         raise ValueError(f"invalid project exited {refused.returncode}, expected 101")
     output("invalid project", refused, "")
-    diagnostic(refused.stderr, "expected `u32`, found `bool`", "src/main.rt:1:26")
+    diagnostics(refused.stderr, folder, "src/main.rt", [("expected `u32`, found `bool`", "1:26")], cargo=True)
     source.write_text(program(31), encoding="utf-8")
     command("cargo-check", "check", "-j", "2")
     output("repaired project", command("cargo-recover", "run", "-j", "2"), "合計 44\n")
@@ -163,8 +171,10 @@ def compiler(package, work, run):
 
     source.write_text(edits[0][1], encoding="utf-8")
     result = run("incremental", [*args, "--incremental", *crates], interact=session)
-    diagnostic(result.stderr, "expected `u32`, found `bool`", "incremental.rt:1:26")
-    diagnostic(result.stderr, "expected an expression", "incremental.rt:1:21")
+    diagnostics(result.stderr, work, source.name, [
+        ("expected `u32`, found `bool`", "1:26"),
+        ("expected an expression", "1:21"),
+    ])
     for name, _, expected in edits:
         if expected is not None:
             native(run, "incremental-" + name, work / name)

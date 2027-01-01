@@ -2,6 +2,7 @@
 from copy import deepcopy
 import json
 from hashlib import sha256
+import math
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,6 +11,7 @@ from unittest import mock
 import inspect_candidate
 import manifest
 import performance
+import rattle_macos_archive as archive
 from verify_candidate import bitops
 
 
@@ -105,12 +107,24 @@ class Review(unittest.TestCase):
 
 
 class Trend(unittest.TestCase):
+    @staticmethod
+    def commands(report):
+        rows = []
+        for name in ("startup", "compile"):
+            rows.append(dict(name=name + "-warmup", ms=9000, expected="success", exit=0))
+            for i, ms in enumerate(report["timings"][name]["samples_ms"], 1):
+                rows.append(dict(name=f"{name}-{i}", ms=ms, expected="success", exit=0))
+                if name == "compile":
+                    rows.append(dict(name=f"compile-{i}-run", ms=20, expected="success", exit=0))
+        return rows
+
     def setUp(self):
         self.first = dict(schema=1, phase="complete", status="passed", commit="a" * 40, version="0.1.0-ci",
                           machine=dict(cpu="Apple M5 Pro", arch="arm64", macos="27.2"),
                           compiler_sha256="a" * 64, source_sha256="b" * 64, archive_sha256="c" * 64,
                           timings={"startup": dict(samples_ms=[9, 10, 350], median_ms=10),
                                    "compile": dict(samples_ms=[995, 1000, 1002], median_ms=1000)})
+        self.first["commands"] = self.commands(self.first)
         self.second = deepcopy(self.first)
         self.second.update(commit="b" * 40, archive_sha256="d" * 64, version="0.2.0-ci")
 
@@ -125,9 +139,19 @@ class Trend(unittest.TestCase):
 
     def test_allow_noise_and_reject_slowdown(self):
         self.second["timings"]["startup"] = dict(samples_ms=[12, 30, 80], median_ms=30)
+        self.second["commands"] = self.commands(self.second)
         self.assertFalse(self.compare()["regression"])
         self.second["timings"]["compile"] = dict(samples_ms=[1000, 1501, 1600], median_ms=1501)
+        self.second["commands"] = self.commands(self.second)
         self.assertTrue(self.compare()["runs"][1]["compile"]["regression"])
+
+    def test_extra_machine_fields_stay_out_of_the_trend(self):
+        expected = dict(self.first["machine"])
+        for report in (self.first, self.second):
+            report["machine"]["hostname"] = "private-host"
+        result = self.compare()
+        self.assertEqual(result["machine"], expected)
+        self.assertNotIn("private-host", json.dumps(result))
 
     def test_incompatible_machine(self):
         self.second["machine"]["cpu"] = "Apple M2"
@@ -164,4 +188,92 @@ class Trend(unittest.TestCase):
         for bad in (False, 0, -1, None, float("inf"), float("nan")):
             self.second["timings"]["startup"]["samples_ms"][0] = bad
             with self.assertRaisesRegex(ValueError, "invalid samples"):
+                archive.check_timings(self.second)
+            message = "invalid JSON number" if isinstance(bad, float) and not math.isfinite(bad) else "invalid samples"
+            with self.assertRaisesRegex(ValueError, message):
                 self.compare()
+
+    def test_reject_stale_summary_in_trend_and_baseline(self):
+        for command in self.first["commands"]:
+            if command["name"] in ("compile-1", "compile-2", "compile-3"):
+                command["ms"] *= 3
+        with self.assertRaisesRegex(ValueError, "commands"):
+            self.compare()
+        with self.assertRaisesRegex(ValueError, "commands"):
+            archive.compare(self.second, self.first)
+
+    def test_command_order_and_outcome_matter(self):
+        rows = self.first["commands"]
+        for changed in (None, [], rows[1:], rows[:2] + rows[3:], rows + [rows[2]],
+                        [rows[0], rows[2], rows[1], *rows[3:]],
+                        [rows[4], *rows[:4], *rows[5:]]):
+            with self.subTest(rows=changed), self.assertRaisesRegex(ValueError, "commands"):
+                self.second["commands"] = changed
+                self.compare()
+        for change in (dict(exit=1), dict(exit=False), dict(expected="error"), dict(ms=True),
+                       dict(ms=0), dict(ms=float("nan")), dict(name="startup-01")):
+            with self.subTest(change=change):
+                self.second["commands"] = [rows[0], dict(rows[1], **change), *rows[2:]]
+                with self.assertRaisesRegex(ValueError, "commands"):
+                    archive.check_timings(self.second)
+                message = "invalid JSON number" if not math.isfinite(change.get("ms", 0)) else "commands"
+                with self.assertRaisesRegex(ValueError, message):
+                    self.compare()
+
+    def test_warmup_and_unrelated_commands_are_not_samples(self):
+        self.second["commands"][0]["ms"] = 1
+        self.second["commands"].append(dict(name="cargo-run-invalid", ms=3, expected="error", exit=1))
+        self.assertFalse(self.compare()["regression"])
+        archive.compare(self.second, self.first)
+        self.assertEqual(self.second["timings"]["compile"]["baseline_ms"], 1000)
+
+    def test_helper_records_must_be_valid_even_when_untimed(self):
+        rows = self.first["commands"]
+        for change in (dict(ms=float("nan")), dict(ms=float("inf")), dict(ms=True),
+                       dict(ms=-3), dict(exit=3), dict(exit=False),
+                       dict(expected="error"), dict(expected="error", exit=-9)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.second["commands"] = deepcopy(rows)
+                helper = next(c for c in self.second["commands"] if c["name"] == "compile-1-run")
+                helper.update(change)
+                self.compare()
+
+    def test_malformed_helper_does_not_echo_private_fields(self):
+        helper = next(c for c in self.second["commands"] if c["name"] == "compile-1-run")
+        helper.update(name="/private/example", exit=3)
+        with self.assertRaisesRegex(ValueError, "commands") as caught:
+            self.compare()
+        self.assertNotIn(helper["name"], str(caught.exception))
+
+    def test_reader_rejects_non_json_numbers(self):
+        for value in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                archive.parse_report('{"ms": ' + value + '}')
+
+    def test_reject_duplicate_json_fields(self):
+        text = json.dumps(self.second).replace('"ms": 9,', '"ms": 90, "ms": 9,', 1)
+        self.assertNotEqual(text, json.dumps(self.second))
+        with tempfile.TemporaryDirectory() as t:
+            first, second = Path(t) / "first", Path(t) / "second"
+            first.write_text(json.dumps(self.first))
+            second.write_text(text)
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                performance.summarize([first, second])
+
+    def test_archive_rejects_bad_baseline(self):
+        for change in (dict(phase="example"), dict(status="failed"), dict(schema=True),
+                       dict(machine=dict(self.first["machine"], cpu="Apple M2"))):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "baseline"):
+                archive.compare(self.second, dict(self.first, **change))
+        self.first["timings"]["compile"]["median_ms"] *= 2
+        with self.assertRaisesRegex(ValueError, "incorrect median"):
+            archive.compare(self.second, self.first)
+
+    def test_sample_counts_must_match_within_each_report(self):
+        self.second["timings"]["startup"] = dict(samples_ms=[4, 5, 6, 7, 8], median_ms=6)
+        self.second["commands"] = self.commands(self.second)
+        with self.assertRaisesRegex(ValueError, "sample counts"):
+            self.compare()
+        self.second["timings"]["compile"] = dict(samples_ms=[5, 6, 7, 8, 9], median_ms=7)
+        self.second["commands"] = self.commands(self.second)
+        self.assertFalse(self.compare()["regression"])

@@ -61,7 +61,9 @@ python3 -EsB candidate/rattle_macos_archive.py "$ARCHIVE" \
 python3 -IB candidate/performance.py previous.json current.json
 ```
 
-The first command works without previous results. Use individual JSON timing reports for the second command. The compatibility matrix uses result directories instead.
+The first command works without previous results. To check the new run against a saved one, add `--baseline previous.json`. Use individual JSON reports for the second command. The compatibility matrix uses result directories instead.
+
+Keep the complete report, including the warmup commands. Both comparisons verify each numbered startup and compile time against its command in order, then check the medians. Warmups must succeed but do not count toward the medians. A mismatch means the report is inconsistent. A consistent report can still contain inaccurate measurements.
 
 The archive verifier checks each file and the build metadata, marks a disposable archive copy as quarantined, extracts with macOS tar and checks the packaged doctor response. It leaves the original download alone. A separate install builds and runs projects with a fresh home and a system-only PATH, handles a bad edit and tests recovery. Browser UI and Gatekeeper approval remain manual checks.
 

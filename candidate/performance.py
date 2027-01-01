@@ -7,7 +7,6 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
-import statistics
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -20,7 +19,7 @@ def summarize(paths):
     runs, seen = [], set()
     for path in paths:
         raw = path.read_bytes()
-        report = json.loads(raw)
+        report = archive.parse_report(raw)
         stamp = sha256(raw).hexdigest()
         canonical = json.dumps(report, sort_keys=True, separators=(",", ":"))
         if canonical in seen:
@@ -37,6 +36,7 @@ def summarize(paths):
                 or not all(re.fullmatch("[a-f0-9]{64}", report[k])
                            for k in ("source_sha256", "compiler_sha256", "archive_sha256"))):
             raise ValueError("expected a complete Apple silicon archive report")
+        archive.check_timings(report)
         if not runs:
             baseline = deepcopy(report)
         if report["machine"] != baseline["machine"] or report["source_sha256"] != baseline["source_sha256"]:
@@ -44,20 +44,15 @@ def summarize(paths):
         row = dict(report_sha256=stamp, version=report["version"], commit=report["commit"],
                    archive_sha256=report["archive_sha256"], compiler_sha256=report["compiler_sha256"])
         for metric, (ceiling, noise) in archive.BUDGETS.items():
-            values = report["timings"][metric]["samples_ms"]
-            if (not isinstance(values, list) or len(values) not in range(3, 12, 2)
-                    or any(type(x) not in (int, float) or not 0 < x <= 120000 for x in values)):
-                raise ValueError("invalid samples for " + metric)
-            median = statistics.median(values)
-            if type(report["timings"][metric]["median_ms"]) not in (float, int) or median != report["timings"][metric]["median_ms"]:
-                raise ValueError("incorrect median")
+            median = report["timings"][metric]["median_ms"]
             origin = baseline["timings"][metric]["median_ms"]
             limit = round(min(ceiling, max(1.5 * origin, origin + noise)), 3)
             row[metric] = dict(median_ms=median, delta_pct=round(100 * (median / origin - 1), 2),
                                limit_ms=limit, regression=median > limit)
         runs.append(row)
     failed = any(r[key]["regression"] for r in runs for key in archive.BUDGETS)
-    return dict(machine=baseline["machine"], runs=runs, regression=failed)
+    machine = {key: baseline["machine"][key] for key in ("arch", "cpu", "macos")}
+    return dict(machine=machine, runs=runs, regression=failed)
 
 
 if __name__ == "__main__":
