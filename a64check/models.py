@@ -71,7 +71,11 @@ def request(batch: Batch) -> bytes:
     return out.getvalue().encode("ascii")
 
 
-def validate(output: bytes, batch: Batch) -> None:
+FIELDS = "x0 x1 nzcv sp fp lr pc steps"
+
+
+def responses(output: bytes, batch: Batch):
+    """Read model rows in order. Exhaust the iterator to check the trailer."""
     stream = io.BytesIO(output)
     if stream.readline() != b"A64CHECK 1\n":
         raise ValueError("wrong model protocol header")
@@ -84,21 +88,31 @@ def validate(output: bytes, batch: Batch) -> None:
                 raise ValueError(f"{context} missing or out of order")
             if not all(len(f) <= 20 and f.isdigit() for f in row[3:]):
                 raise ValueError(f"{context} invalid output")
-            x, y, nzcv = trial.args[:3]
-            difference(f"{context}, x={x} y={y} nzcv={nzcv}",
-                       "x0 x1 nzcv sp fp lr pc steps", trial.want, tuple(map(int, row[3:])))
-            steps += trial.want[-1]
+            got = tuple(map(int, row[3:]))
+            yield i, j, program, trial, got
+            steps += got[-1]
             total += 1
     if not total or stream.read() != f"END {len(batch.programs)} {total} {steps}\n".encode():
         raise ValueError("wrong model totals or trailing data")
 
 
-def check(binary: Path, batch: Batch) -> None:
+def validate(output: bytes, batch: Batch) -> None:
+    for i, j, program, trial, got in responses(output, batch):
+        x, y, nzcv = trial.args[:3]
+        context = f"model function {i} ({program.ops!r}), input {j}"
+        difference(f"{context}, x={x} y={y} nzcv={nzcv}", FIELDS, trial.want, got)
+
+
+def run(binary: Path, batch: Batch) -> bytes:
     result = subprocess.run([binary], input=request(batch), capture_output=True, timeout=900)
     if result.returncode:
         diagnostic = result.stderr.decode(errors="replace").strip()[-600:]
         raise RuntimeError(f"model exited {result.returncode} {diagnostic}")
-    validate(result.stdout, batch)
+    return result.stdout
+
+
+def check(binary: Path, batch: Batch) -> None:
+    validate(run(binary, batch), batch)
 
 
 def check_foundation(binary: Path, batch: Batch) -> None:
