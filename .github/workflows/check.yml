@@ -69,6 +69,9 @@ jobs:
           sparse-checkout: arm64-model
           path: models/open
           persist-credentials: false
+      - name: Check diagnostics against linked functions on Apple silicon
+        if: runner.os == 'macOS'
+        run: python3 -IB -m unittest discover -s compiler -p test_inputs.py -k test_native_failure
       - name: Check the Lean release before unpacking
         shell: bash
         env:

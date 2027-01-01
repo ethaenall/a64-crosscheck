@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Boundary checks for emitted examples, without a compiler or a CPU requirement."""
+"""Boundary checks for emitted examples and Apple silicon diagnostics."""
 from dataclasses import replace
 from pathlib import Path
+import platform
 import struct
+import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -53,6 +56,19 @@ class TestInputs(unittest.TestCase):
         run.return_value.stdout = run.return_value.stderr = b""
         run_images([replace(sample()[0], name="minimum")], min)
         self.assertIn("proved result 19, observed exit 42", output.call_args.args[0])
+
+    @unittest.skipUnless((platform.system(), platform.machine()) == ("Darwin", "arm64"),
+                         "the Mach-O harness runs on Apple silicon")
+    def test_native_failure_names_the_selected_body(self):
+        for name, value in (("minimum", 19), ("maximum", 61), ("distance", 42)):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                with patch("hardware.native._pairs", return_value=[(19, 61)]):
+                    self.assertEqual(exercise(work, list(_FUNCTIONS[name][0]), function=name), 1)
+                failure = subprocess.run([work / f"check-{name}"], input=struct.pack("<QQQ", 19, 61, 99),
+                                         capture_output=True, timeout=10)
+                self.assertEqual(failure.returncode, 1)
+                self.assertEqual(failure.stderr, f"{name}(19, 61) returned {value}, expected 99\n".encode())
 
     def test_body_is_fixed_before_build(self):
         for i in range(len(_REVIEWED)):

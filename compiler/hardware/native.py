@@ -60,7 +60,7 @@ def exercise(work: Path, words: list[int], required=(), *, function="distance") 
     if any(type(w) is not int for w in body) or body != reviewed:
         raise ValueError(f"refusing to execute unreviewed {function} instructions")
     if platform.system() != "Darwin" or platform.machine() != "arm64":
-        raise RuntimeError("native distance checks require Apple silicon")
+        raise RuntimeError(f"native {function} checks require Apple silicon")
     work = work.resolve(strict=True)
     if any(work.iterdir()):
         raise ValueError("expected an empty private build directory")
@@ -68,9 +68,9 @@ def exercise(work: Path, words: list[int], required=(), *, function="distance") 
         for word in body:
             out.write(f"    .long 0x{word:08x}\n")
 
-    exe = work / "check-distance"
+    exe = work / f"check-{function}"
     subprocess.run(["/usr/bin/cc", "-arch", "arm64", "-O2", "-Wall", "-Wextra", "-Werror",
-                    _HERE / "check.c", _HERE / "call.S", "-I", work, "-o", exe],
+                    f'-DFUNCTION_NAME="{function}"', _HERE / "check.c", _HERE / "call.S", "-I", work, "-o", exe],
                    check=True, timeout=60)
     symbols = subprocess.check_output(["/usr/bin/nm", "-n", exe], text=True, timeout=20)
 
@@ -97,7 +97,7 @@ def exercise(work: Path, words: list[int], required=(), *, function="distance") 
         if word >> 26 == 0b100101:
             calls.append(branch_target(addr, word))
     if calls != [pc]:
-        raise ValueError("wrapper must call the exact distance body once")
+        raise ValueError(f"wrapper must call the exact {function} body once")
 
     missing = set(required)
     data = bytearray()
