@@ -23,3 +23,5 @@ python3 tools/overlap.py mixed-23.json mixed-20261224.json --baseline calls-23.j
 ```
 
 Use the full recordings as inputs. The files here contain only summaries for [seed 23](mixed-23.json), [its replay](replay-23.json), [seed 20261224](mixed-20261224.json), [calls](calls-23.json) and [overlap](overlap.json). The installed Python package reproduced the first mixed recording byte for byte. Both original project snapshots replayed it using the bundled reader.
+
+[Mac target comparison for Foundation #717](mac-target-717/) covers the two archives, Cargo projects and recovery after a missing module.

@@ -201,6 +201,14 @@ def reduce_steps(case, reproduces):
     return case if reproduces(case) else None
 
 
+def _write_case(source, case, fault):
+    # Module edits must leave the root file untouched, even its timestamp.
+    if hasattr(case, "write_sources"):
+        case.write_sources(source, fault)
+    else:
+        source.write_text(case.source(fault))
+
+
 def _expect_ok(stream):
     """A partial incremental reply must time out, just like a missing one."""
     for expected in b"ok\n":
@@ -233,21 +241,21 @@ def session(kit, root, env, mode, cases, fault=False, *, rust_dialect=False):
         got = []
         if mode != "incremental":
             for case in cases:
-                source.write_text(case.source(fault))
+                _write_case(source, case, fault)
                 binary.unlink(missing_ok=True)
                 r = subprocess.run(args, cwd=folder, env=env, capture_output=True, timeout=35)
                 if r.returncode or r.stdout or b"checks no proof" not in r.stderr:
                     raise RuntimeError(f"{mode} case {case.index}: {r.stderr[-700:]!r}")
                 got.append(execute(binary, env))
             return got
-        source.write_text(cases[0].source(fault))
+        _write_case(source, cases[0], fault)
         with tempfile.TemporaryFile() as errors, subprocess.Popen(
                 args, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=errors, bufsize=0) as proc:
             try:
                 for j, case in enumerate(cases):
                     if j:
-                        source.write_text(case.source(fault))
+                        _write_case(source, case, fault)
                         binary.unlink()
                         proc.stdin.write(b"\n")
                     if not _expect_ok(proc.stdout):

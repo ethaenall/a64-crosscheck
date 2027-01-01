@@ -1,0 +1,451 @@
+{
+  "archive_sha256": "35db076e211d59aa469f8bd9ce9b20be1e88ce0595002a12fdc1ef41bfa7e548",
+  "commit": "d8831b394b9c78ce0611038556ddc1197402951b",
+  "install": {
+    "commands": 72,
+    "expected_errors": 3,
+    "matches_reference": true,
+    "reference_commands": 72
+  },
+  "machine": {
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.2"
+  },
+  "phase": "complete",
+  "project": {
+    "cases": [
+      {
+        "case": "fallback/debug",
+        "diagnostic": "none",
+        "executable_matches": true,
+        "exit": 0,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "17\n",
+        "printed": "17",
+        "stdout_matches": true
+      },
+      {
+        "case": "fallback/release",
+        "diagnostic": "none",
+        "executable_matches": true,
+        "exit": 0,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "17\n",
+        "printed": "17",
+        "stdout_matches": true
+      },
+      {
+        "case": "added/debug",
+        "diagnostic": "none",
+        "executable_matches": false,
+        "exit": 0,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "53\n",
+        "printed": "17",
+        "stdout_matches": false
+      },
+      {
+        "case": "added/release",
+        "diagnostic": "none",
+        "executable_matches": false,
+        "exit": 0,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "53\n",
+        "printed": "17",
+        "stdout_matches": false
+      },
+      {
+        "case": "unchanged/debug",
+        "diagnostic": "none",
+        "executable_matches": false,
+        "exit": 0,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "53\n",
+        "printed": "17",
+        "reused": true,
+        "stdout_matches": false
+      },
+      {
+        "case": "unchanged/release",
+        "diagnostic": "none",
+        "executable_matches": false,
+        "exit": 0,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "53\n",
+        "printed": "17",
+        "reused": true,
+        "stdout_matches": false
+      },
+      {
+        "case": "same-size/debug",
+        "diagnostic": "none",
+        "executable_matches": false,
+        "exit": 0,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "55\n",
+        "printed": "17",
+        "stdout_matches": false
+      },
+      {
+        "case": "same-size/release",
+        "diagnostic": "none",
+        "executable_matches": false,
+        "exit": 0,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "55\n",
+        "printed": "17",
+        "stdout_matches": false
+      },
+      {
+        "case": "bad-mac/check",
+        "diagnostic": "none",
+        "exit": 0,
+        "expected_diagnostic": "type/pick.arm64-macos.rt",
+        "expected_exit": 101,
+        "expected_stdout": "",
+        "printed": "empty",
+        "stdout_matches": true
+      },
+      {
+        "case": "bad-mac/debug",
+        "diagnostic": "none",
+        "executable_matches": false,
+        "exit": 0,
+        "expected_diagnostic": "type/pick.arm64-macos.rt",
+        "expected_exit": 101,
+        "expected_stdout": "",
+        "printed": "17",
+        "stdout_matches": false
+      },
+      {
+        "case": "bad-mac/release",
+        "diagnostic": "none",
+        "executable_matches": false,
+        "exit": 0,
+        "expected_diagnostic": "type/pick.arm64-macos.rt",
+        "expected_exit": 101,
+        "expected_stdout": "",
+        "printed": "17",
+        "stdout_matches": false
+      },
+      {
+        "case": "bad-fallback/check",
+        "diagnostic": "type/pick.rt",
+        "exit": 101,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "",
+        "printed": "empty",
+        "stdout_matches": true
+      },
+      {
+        "case": "bad-fallback/debug",
+        "diagnostic": "type/pick.rt",
+        "exit": 101,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "55\n",
+        "printed": "empty",
+        "stdout_matches": false
+      },
+      {
+        "case": "bad-fallback/release",
+        "diagnostic": "type/pick.rt",
+        "exit": 101,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "55\n",
+        "printed": "empty",
+        "stdout_matches": false
+      },
+      {
+        "case": "warning/deny",
+        "diagnostic": "none",
+        "exit": 0,
+        "expected_diagnostic": "warning/pick.arm64-macos.rt",
+        "expected_exit": 101,
+        "expected_stdout": "",
+        "printed": "empty",
+        "stdout_matches": true
+      },
+      {
+        "case": "repeat-warning/deny",
+        "diagnostic": "none",
+        "exit": 0,
+        "expected_diagnostic": "warning/pick.arm64-macos.rt",
+        "expected_exit": 101,
+        "expected_stdout": "",
+        "printed": "empty",
+        "stdout_matches": true
+      },
+      {
+        "case": "inactive-warning/deny",
+        "diagnostic": "warning/pick.rt",
+        "exit": 101,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "",
+        "printed": "empty",
+        "stdout_matches": true
+      },
+      {
+        "case": "fallback-warning/deny",
+        "diagnostic": "warning/pick.rt",
+        "exit": 101,
+        "expected_diagnostic": "warning/pick.rt",
+        "expected_exit": 101,
+        "expected_stdout": "",
+        "printed": "empty",
+        "stdout_matches": true
+      },
+      {
+        "case": "repaired/deny",
+        "diagnostic": "none",
+        "exit": 0,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "",
+        "printed": "empty",
+        "stdout_matches": true
+      },
+      {
+        "case": "repaired/debug",
+        "diagnostic": "none",
+        "executable_matches": true,
+        "exit": 0,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "17\n",
+        "printed": "17",
+        "stdout_matches": true
+      },
+      {
+        "case": "repaired/release",
+        "diagnostic": "none",
+        "executable_matches": true,
+        "exit": 0,
+        "expected_diagnostic": "none",
+        "expected_exit": 0,
+        "expected_stdout": "17\n",
+        "printed": "17",
+        "stdout_matches": true
+      }
+    ],
+    "mismatches": [
+      "added/debug",
+      "added/release",
+      "unchanged/debug",
+      "unchanged/release",
+      "same-size/debug",
+      "same-size/release",
+      "bad-mac/check",
+      "bad-mac/debug",
+      "bad-mac/release",
+      "bad-fallback/check",
+      "bad-fallback/debug",
+      "bad-fallback/release",
+      "warning/deny",
+      "repeat-warning/deny",
+      "inactive-warning/deny"
+    ],
+    "step": "complete"
+  },
+  "reference_sha256": "d5992449fd6c593dec3095c3ce7f596c19c1247b6c06f213e67f384333843baa",
+  "schema": "a64-crosscheck.mac-preview.v1",
+  "status": "mismatch",
+  "target": {
+    "archive_sha256": "35db076e211d59aa469f8bd9ce9b20be1e88ce0595002a12fdc1ef41bfa7e548",
+    "commit": "d8831b394b9c78ce0611038556ddc1197402951b",
+    "compiler_sha256": "5cd834d9b715198b95a788d356468cafd76f3c2aa5b8b00f6e5282a7a9f6b77e",
+    "facade_sha256": "2b8dd1755dbd160479a3dd5e9bde44bc9db4d037873e15a8a7b0b60eeb177bac",
+    "files_checked": 1330,
+    "mismatches": [
+      "query",
+      "selection/baseline",
+      "selection/optimized",
+      "selection/incremental",
+      "modules/baseline",
+      "modules/optimized",
+      "modules/incremental",
+      "platform"
+    ],
+    "modules": {
+      "baseline": [
+        {
+          "exit": 17,
+          "expected": 53,
+          "image_sha256": "6bfff3c3af221f8b8cff0bfb5fc3d106089cb961c6ffb0a5c2176b3364175b6f"
+        },
+        {
+          "exit": 17,
+          "expected": 55,
+          "image_sha256": "6bfff3c3af221f8b8cff0bfb5fc3d106089cb961c6ffb0a5c2176b3364175b6f"
+        },
+        {
+          "exit": 29,
+          "expected": 55,
+          "image_sha256": "f430a96523150824c4796229b0293589c6810d2ea21c9f213d34bc35063c2606"
+        },
+        {
+          "exit": 29,
+          "expected": 53,
+          "image_sha256": "f430a96523150824c4796229b0293589c6810d2ea21c9f213d34bc35063c2606"
+        }
+      ],
+      "incremental": [
+        {
+          "exit": 17,
+          "expected": 53,
+          "image_sha256": "6bfff3c3af221f8b8cff0bfb5fc3d106089cb961c6ffb0a5c2176b3364175b6f"
+        },
+        {
+          "exit": 17,
+          "expected": 55,
+          "image_sha256": "6bfff3c3af221f8b8cff0bfb5fc3d106089cb961c6ffb0a5c2176b3364175b6f"
+        },
+        {
+          "exit": 29,
+          "expected": 55,
+          "image_sha256": "f430a96523150824c4796229b0293589c6810d2ea21c9f213d34bc35063c2606"
+        },
+        {
+          "exit": 29,
+          "expected": 53,
+          "image_sha256": "f430a96523150824c4796229b0293589c6810d2ea21c9f213d34bc35063c2606"
+        }
+      ],
+      "optimized": [
+        {
+          "exit": 17,
+          "expected": 53,
+          "image_sha256": "d28f9aedc4428c8a757343607613a97aa059d0767a31d896e1439fa57585e93e"
+        },
+        {
+          "exit": 17,
+          "expected": 55,
+          "image_sha256": "d28f9aedc4428c8a757343607613a97aa059d0767a31d896e1439fa57585e93e"
+        },
+        {
+          "exit": 29,
+          "expected": 55,
+          "image_sha256": "64c31ed54ac40fbb38eb076f01f6ead19b2efe83f36897f031ea261bf3e708fb"
+        },
+        {
+          "exit": 29,
+          "expected": 53,
+          "image_sha256": "64c31ed54ac40fbb38eb076f01f6ead19b2efe83f36897f031ea261bf3e708fb"
+        }
+      ]
+    },
+    "phase": "complete",
+    "platform": {
+      "differences": [
+        "arch_os_family",
+        "dynamic_library",
+        "long_filename"
+      ],
+      "stderr_empty": true,
+      "stdout_sha256": "f9cb70b015884a31a6d9e4382af048ae85b933d59746ade64f9f06cdc8b33f6c"
+    },
+    "query": {
+      "exit": 1,
+      "matches": false
+    },
+    "schema": 1,
+    "selection": {
+      "baseline": [
+        {
+          "exit": 19,
+          "expected": 71,
+          "image_sha256": "d988b5a4bf4fc751b0c21a0ef1a26d446df1f42539b0790f07699048d6fa9720"
+        },
+        {
+          "exit": 61,
+          "expected": 71,
+          "image_sha256": "546de6d12ab42cf3055142a6d0087fa230a82433f85ebce5a749d2c8f59dc5ed"
+        },
+        {
+          "exit": 61,
+          "expected": 73,
+          "image_sha256": "546de6d12ab42cf3055142a6d0087fa230a82433f85ebce5a749d2c8f59dc5ed"
+        },
+        {
+          "exit": 19,
+          "expected": 73,
+          "image_sha256": "d988b5a4bf4fc751b0c21a0ef1a26d446df1f42539b0790f07699048d6fa9720"
+        },
+        {
+          "exit": 19,
+          "expected": 71,
+          "image_sha256": "d988b5a4bf4fc751b0c21a0ef1a26d446df1f42539b0790f07699048d6fa9720"
+        }
+      ],
+      "incremental": [
+        {
+          "exit": 19,
+          "expected": 71,
+          "image_sha256": "d988b5a4bf4fc751b0c21a0ef1a26d446df1f42539b0790f07699048d6fa9720"
+        },
+        {
+          "exit": 61,
+          "expected": 71,
+          "image_sha256": "546de6d12ab42cf3055142a6d0087fa230a82433f85ebce5a749d2c8f59dc5ed"
+        },
+        {
+          "exit": 61,
+          "expected": 73,
+          "image_sha256": "546de6d12ab42cf3055142a6d0087fa230a82433f85ebce5a749d2c8f59dc5ed"
+        },
+        {
+          "exit": 19,
+          "expected": 73,
+          "image_sha256": "d988b5a4bf4fc751b0c21a0ef1a26d446df1f42539b0790f07699048d6fa9720"
+        },
+        {
+          "exit": 19,
+          "expected": 71,
+          "image_sha256": "d988b5a4bf4fc751b0c21a0ef1a26d446df1f42539b0790f07699048d6fa9720"
+        }
+      ],
+      "optimized": [
+        {
+          "exit": 19,
+          "expected": 71,
+          "image_sha256": "41cc74057a2d28b010a99f198a6801b21906349dfe26913e061a9e4fe1b883f7"
+        },
+        {
+          "exit": 61,
+          "expected": 71,
+          "image_sha256": "533f9accb8441150be81a5eaa4c7f4c7eb220cb99b9fd8e1c7f30fd630107ddd"
+        },
+        {
+          "exit": 61,
+          "expected": 73,
+          "image_sha256": "533f9accb8441150be81a5eaa4c7f4c7eb220cb99b9fd8e1c7f30fd630107ddd"
+        },
+        {
+          "exit": 19,
+          "expected": 73,
+          "image_sha256": "41cc74057a2d28b010a99f198a6801b21906349dfe26913e061a9e4fe1b883f7"
+        },
+        {
+          "exit": 19,
+          "expected": 71,
+          "image_sha256": "41cc74057a2d28b010a99f198a6801b21906349dfe26913e061a9e4fe1b883f7"
+        }
+      ]
+    },
+    "source_sha256": "0c846f2cbd060c5c32fd7465a77aca53efcbecd195ad933717ba31e65f946a93",
+    "status": "mismatch",
+    "version": "0.1.0-ci"
+  }
+}

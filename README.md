@@ -74,6 +74,7 @@ A model path can also point directly to `arm64-model`. The driver copies Lean so
 | Can I replay the machine-code proofs without that compiler? | [Replay with a pinned Foundation model](candidate/README.md#replay-the-proofs) |
 | Did a new build change a generated program? | [Three build modes and automatic reduction](candidate/README.md#generated-programs) |
 | Why did a signed executable change? | [Compare two Mac builds](docs/mac-image-review.md) |
+| Does the Mac target actually select Mac code and library values? | [Target selection across edits](docs/releases.md#check-the-mac-target) |
 | Will the archive install on a clean Mac? | [Install test, measurements and repeat runs](docs/releases.md) |
 | Which parts of the backend are covered? | [Encoding and execution results](results/backend.md) |
 
