@@ -2,6 +2,19 @@ A64 Crosscheck
 Copyright 2026 Ethan (@ethaenall) and contributors
 Apache License, Version 2.0
 
+The conformance/errno example transcribes the inline table and seven
+instructions from the Foundation 15c09945 Apple silicon compiler, and
+adapts the byte oracle from @ethaenall's Foundation PR #507. It adds a
+separate Lean execution proof and assembly probe. Source links and
+the Open Rattle model revision are in conformance/errno/README.md.
+
+The conformance/wide example uses 268 measured bytes from each of two
+Foundation Darwin write tails and the reference in test_darwin_numbers.py.
+It extends Justin Leitgeb's Darwin.Write.Wide proof, Foundation commit
+3cf54f976ca2b0b2100fa844623cfaf101fc0e78, to both reviewed tables with
+a branch and register check, a concrete frame and native observations.
+See conformance/wide/README.md for the source and compiler pins.
+
 This suite adapts the whole-function test by Ethan (@ethaenall) in
 rattle-foundation/rattle PR #293, commit 095b38a1a808492948baca57355d38a45358d9ab.
 https://github.com/rattle-foundation/rattle/pull/293

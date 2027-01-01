@@ -107,6 +107,27 @@ jobs:
       - name: Replay the aligned stack proof and its negative controls
         if: runner.os == 'Linux'
         run: python3 proofs/verify.py --open models/open-aligned --live --fresh --controls "$RUNNER_TEMP/live.json"
+      - name: Replay both Darwin errno lookups and their proof controls
+        if: runner.os == 'Linux'
+        run: python3 -IBu conformance/errno/verify.py --open models/open-aligned --controls --fresh
+      - name: Check the linked errno bytes on Apple silicon
+        if: runner.os == 'macOS'
+        run: python3 -IB conformance/errno/run.py
+      - name: Observe both halfword tables and the branch at 107
+        if: runner.os == 'macOS'
+        run: python3 -IB conformance/wide/run.py --compare results/wide-m5.json
+      - name: Fetch the Darwin write model used for halfword tables
+        if: runner.os == 'Linux'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: rattle-foundation/rattle
+          ref: 8678c364afbace73d228b4a33c83af240708dfe7
+          sparse-checkout: arm64-model
+          path: models/foundation-wide
+          persist-credentials: false
+      - name: Prove the halfword return and reject changed witnesses
+        if: runner.os == 'Linux'
+        run: python3 -IBu conformance/wide/verify.py --foundation models/foundation-wide --hardware results/wide-m5.json --controls --fresh
       - name: Replay compiler output and negative controls
         run: python3 -IBu candidate/replay.py models/foundation
       - name: Prepare and recheck a synthetic Mac package offline
