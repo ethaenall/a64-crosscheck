@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Deterministic unsigned expression checks on the actual packaged compiler."""
 from __future__ import annotations
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
@@ -221,11 +222,11 @@ def execute(binary, env):
     return r.returncode, sha256(data).hexdigest()
 
 
-def session(kit, root, env, mode, cases, fault=False):
+def session(kit, root, env, mode, cases, fault=False, *, rust_dialect=False):
     """Fresh binaries for the cold modes. One live compiler process for each incremental sequence."""
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         folder = Path(tmp)
-        source, binary = folder / "input.rt", folder / "result"
+        source, binary = folder / ("input.rs" if rust_dialect else "input.rt"), folder / "result"
         args = [kit / "rattle", "build", "--target", "arm64-macos", "--unproved",
                 "--threads", "2", "--crate-name", "trial", "--output", binary,
                 *MODES[mode], f"trial={source}"]
@@ -265,9 +266,29 @@ def session(kit, root, env, mode, cases, fault=False):
         return got
 
 
-def run(kit, root, out, *, count=ORIGINAL):
+def _check_jobs(jobs):
+    if type(jobs) is not int or not 1 <= jobs <= 6:
+        raise ValueError("use 1 to 6 compiler sessions")
+
+
+def _batches(cases, jobs, compile_batch):
+    """Schedule independent sessions in bounded windows, keeping edit and report order."""
+    _check_jobs(jobs)
+    groups = [cases[i:i+BATCH] for i in range(0, len(cases), BATCH)]
+    if jobs == 1:
+        for group in groups:
+            yield group, compile_batch(group)
+        return
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        for start in range(0, len(groups), jobs):
+            window = groups[start:start+jobs]
+            yield from zip(window, pool.map(compile_batch, window), strict=True)
+
+
+def run(kit, root, out, *, count=ORIGINAL, jobs=1):
     if count not in (ORIGINAL, EXPANDED):
         raise ValueError("unknown differential profile")
+    _check_jobs(jobs)
     env = clean_environment(root)
     cases = list(corpus(count))
     results = []
@@ -296,14 +317,14 @@ def run(kit, root, out, *, count=ORIGINAL):
         (out / f"correct-{mode}.rt").write_text(reduced.source())
         controls[mode] = dict(index=probe.index, before=len(probe.steps), after=len(reduced.steps),
                               expected=probe.expected_exit, observed=wrong)
-        for start in range(0, len(cases), BATCH):
-            group = cases[start:start+BATCH]
+        def compile_batch(group):
             try:
-                batch = session(kit, root, env, mode, group)
+                return session(kit, root, env, mode, group)
             except Exception:
                 for case in group:
                     (out / f"{mode}-{case.index}.rt").write_text(case.source())
                 raise
+        for group, batch in _batches(cases, jobs, compile_batch):
             for j, (case, (code, digest)) in enumerate(zip(group, batch, strict=True)):
                 if code != case.expected_exit:
                     history = group[:j] if mode == "incremental" else []

@@ -102,3 +102,15 @@ jobs:
       - name: Replay the earlier linked distance function on both pinned models
         if: runner.os == 'Linux'
         run: python3 -IBu compiler/check.py --replay --open models/open --foundation models/foundation
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: openrattleorg/rattle
+          ref: c11db8233d3bb47e2db8c1dd878aa3f0e3d9b0f4
+          sparse-checkout: arm64-model
+          path: models/open-compiler
+          persist-credentials: false
+      - name: Replay recorded Open Rattle instructions and negative controls
+        run: python3 -IBu candidate/open_mac/replay.py models/open-compiler
+      - name: Run the recorded distance function on Apple silicon
+        if: runner.os == 'macOS'
+        run: python3 -IB candidate/open_mac/replay.py --native

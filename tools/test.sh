@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PYTHONDONTWRITEBYTECODE=1
 python3 -m a64check replay
-for folder in tests proofs compiler compiler/reader backend backend/source backend/oracle candidate candidate/compiler candidate/compiler/reader; do
+for folder in tests proofs compiler compiler/reader backend backend/source backend/oracle candidate candidate/compiler candidate/compiler/reader candidate/open_mac candidate/open_mac/reader; do
   echo "Testing $folder"
   python3 -m unittest discover -s "$folder"
 done

@@ -43,6 +43,12 @@ The quarantine test follows AlxcBTW's request and exercises cargo-rattle's
 existing doctor check. The Lean installation steps in the CI workflow
 adapt Foundation's arm64-oracle.yml. No compiler or model is redistributed.
 
+The Open Rattle replay under candidate/open_mac adapts the Foundation
+fixtures and verifies instructions recorded from a local integration of
+https://github.com/openrattleorg/rattle/pull/998 and pull/1290. The public
+proof replay uses Open Rattle's ARM64 model from c11db8233d3bb47e2db8c1dd878aa3f0e3d9b0f4.
+Credit for the host and program suite stays with the original contributors.
+
 Rattle
 Copyright 2026 Anthropic PBC
 This product includes software developed at Anthropic PBC.
