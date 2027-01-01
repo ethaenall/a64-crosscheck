@@ -64,15 +64,15 @@ def replace_once(text, old, new):
     return text.replace(old, new)
 
 
-def build(repo, folder, cache, program, reject=None):
+def build(repo, folder, cache, program, reject=None, *, crate="distance_demo", proof="proofs.antt"):
     folder.mkdir()
-    source, binary = folder / "distance_demo.rt", folder / "distance-demo"
+    source, binary = folder / f"{crate}.rt", folder / crate.replace("_", "-")
     source.write_text(program, encoding="utf-8")
     driver = repo / "rattle/bootstrap/macos/prove_macos.py"
     command = [sys.executable, "-B", driver, "--rattle", repo / "build/rattle",
                "--work", folder / "proof", "--logic-cache", cache, "-j", "4",
-               "--target", "arm64-macos", "--crate-name", "distance_demo",
-               "--proof", f"Lib.antt={HERE / 'fixture/proofs.antt'}", source, binary]
+               "--target", "arm64-macos", "--crate-name", crate,
+               "--proof", f"Lib.antt={HERE / 'fixture' / proof}", source, binary]
     fresh = not cache.exists()
     task = subprocess.run(command, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, timeout=600)
@@ -86,7 +86,7 @@ def build(repo, folder, cache, program, reject=None):
             f"Rattle failed on {folder.name}\n{log[-1600:]}")
     if fresh:
         require("checked all 42 logic libraries" in log, "expected a fresh logic check")
-    return binary, digest(folder / "proof/distance_demo.theorem")
+    return binary, digest(folder / "proof" / f"{crate}.theorem")
 
 
 @dataclass(frozen=True)
@@ -226,11 +226,11 @@ def mutation_checks(images, source):
     print(f"PASS {count} single-bit changes rejected across main and distance", flush=True)
 
 
-def run_images(images):
+def run_images(images, expected=lambda a, b: abs(a - b)):
     for image in images:
         require(digest(image.binary) == image.sha, "executable changed after proof")
         result = subprocess.run([image.binary], capture_output=True, timeout=15)
         require(result.returncode == image.status and not result.stdout and not result.stderr,
                 f"{image.name} exited {result.returncode}, expected {image.status} and no output")
-        print(f"PASS {image.name} inputs ({image.a}, {image.b}), proved result {abs(image.a - image.b)}, "
+        print(f"PASS {image.name} inputs ({image.a}, {image.b}), proved result {expected(image.a, image.b)}, "
               f"observed exit {result.returncode}, {image.sha}", flush=True)

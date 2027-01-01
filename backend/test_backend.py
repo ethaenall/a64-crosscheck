@@ -2,11 +2,13 @@
 """Fast boundary checks for the source lift, test vectors and proof inputs."""
 import hashlib
 import struct
+import subprocess
 import unittest
 from unittest.mock import patch
 
 import bufcheck
 import encoder
+import kernel
 import layouts
 import movn
 import reference
@@ -43,6 +45,17 @@ class LiftTests(unittest.TestCase):
 
 
 class ReferenceTests(unittest.TestCase):
+    def test_mutation_goals_belong_to_the_right_proof(self):
+        case = "theorem stp_off := by\ntheorem fadd := by\n"
+        names = {"stp_off", "fadd"}
+        pair = "Challenge.lean:1:20: error: unsolved goals\n⊢ offset_words[0] = true\n"
+        fp = "Challenge.lean:2:17: error: unsolved goals\n⊢ False\n⊢ False\n"
+        kernel._check_failures(case, names, subprocess.CompletedProcess([], 1, fp + pair))
+        for report in (pair.replace("[0]", "[1]") + fp, pair + fp + "⊢ False\n",
+                       fp + fp, pair + fp.replace("unsolved goals", "unknown identifier")):
+            with self.assertRaises(ValueError):
+                kernel._check_failures(case, names, subprocess.CompletedProcess([], 1, report))
+
     def test_independent_inventories(self):
         rows = {key for key, _, _ in assembler._forms()}
         fields = set(layouts.SCHEMAS) | {"lsl_imm", "uxt", "sxt"}
@@ -85,6 +98,21 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(bufcheck._expected(2, 0x0001000000020000), [0xd2a00042, 0xf2e00022])
         with self.assertRaises(ValueError):
             bufcheck._extract("    pub fn load_imm() {\n    }\n")
+
+    def test_deep_stack_offsets(self):
+        rows = list(bufcheck._stack_cases())
+        self.assertEqual(len(rows), 44)
+        for i, width in enumerate(("B8", "B16", "B32", "B64")):
+            cases = {(frame, base, off): want for w, frame, base, off, want in rows if w == width}
+            page = (4096 << i) + 272
+            self.assertEqual(cases[512, "FP", -264], 248 >> i)
+            self.assertEqual(cases[512, "FP", -512], 0)
+            self.assertEqual(cases[page, "FP", -272 - (1 << i)], 4095)
+            self.assertIsNone(cases[page, "FP", -272])
+            self.assertIsNone(cases[512, "FP", -513])
+            self.assertIsNone(cases[512, "X9", -264])
+            self.assertIsNone(cases[512, "FP", -256])
+            self.assertEqual(cases[512, "FP", -257], None if i else 255)
 
     def test_movn_wrong_last_result(self):
         data = bytearray(4 * 65536 * 8)

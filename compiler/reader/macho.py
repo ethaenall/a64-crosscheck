@@ -14,6 +14,7 @@ _SECTION = struct.Struct("<16s16sQQ8I")
 _LC_SEGMENT_64 = 0x19
 _LC_BUILD_VERSION = 0x32
 _PLATFORM_MACOS = 1
+_RELOC_FLAGS = 0x100 | 0x200  # S_ATTR_LOC_RELOC and S_ATTR_EXT_RELOC
 
 
 def _require(condition, message):
@@ -56,12 +57,15 @@ def _text_image(data: bytes) -> tuple[int, bytes]:
         _require(not seen_text and prot & 4, "duplicate or non-executable __TEXT")
         seen_text = True
         for offset in range(start + _SEGMENT.size, pos, _SECTION.size):
-            sect, parent, addr, n, off, align, _, _, flags, *_ = _SECTION.unpack_from(data, offset)
+            sect, parent, addr, n, off, align, reloc, count_reloc, flags, *_ = _SECTION.unpack_from(
+                data, offset)
             if sect.rstrip(b"\0") != b"__text":
                 continue
             _require(text is None and parent == name, "ambiguous __text section")
             _require(flags & 0xFF == 0 and flags & 0x80000000, "expected regular instruction bytes")
-            _require(2 <= align < 64 and addr % (1 << align) == 0 and off % 4 == 0
+            _require(reloc == count_reloc == 0 and not flags & _RELOC_FLAGS,
+                     "expected fully linked __text without relocations")
+            _require(2 <= align < 64 and addr % (1 << align) == 0 and off % (1 << align) == 0
                      and n > 0 and n % 4 == 0, "invalid __text alignment or length")
             _require(end <= off and file <= off and off + n <= file + size
                      and addr - vm == off - file, "inconsistent __text mapping")
@@ -110,4 +114,41 @@ def branch_target(pc: int, word: int) -> int:
         displacement -= 1 << 26
     target = pc + displacement * 4
     _require(_address(target), "BL target outside address space")
+    return target
+
+
+def adr_target(pc: int, word: int) -> int:
+    """Resolve an ADR byte address in a linked image. Its target may be unaligned."""
+    _require(_address(pc) and type(word) is int and 0 <= word < 2**32
+             and word & 0x9f000000 == 0x10000000, "expected aligned ADR")
+    displacement = ((word >> 5) & 0x7ffff) * 4 + ((word >> 29) & 3)
+    if displacement >= 1 << 20:
+        displacement -= 1 << 21
+    target = pc + displacement
+    _require(0 <= target < 2**64, "ADR target outside address space")
+    return target
+
+
+def adrp_target(pc: int, word: int) -> int:
+    """Resolve a signed 21-bit page displacement without wrapping the address space."""
+    _require(_address(pc) and type(word) is int and 0 <= word < 2**32
+             and word & 0x9f000000 == 0x90000000, "expected aligned ADRP")
+    pages = ((word >> 5) & 0x7ffff) * 4 + ((word >> 29) & 3)
+    if pages >= 1 << 20:
+        pages -= 1 << 21
+    target = (pc // 4096 + pages) * 4096
+    _require(0 <= target < 2**64, "ADRP target outside address space")
+    return target
+
+
+def conditional_target(pc: int, word: int) -> int:
+    """Resolve CBZ/CBNZ and TBZ/TBNZ at their linked PC, in either width."""
+    _require(_address(pc) and type(word) is int and 0 <= word < 2**32
+             and word & 0x7c000000 == 0x34000000, "expected aligned compare or test branch")
+    bits = 14 if word & (1 << 25) else 19
+    displacement = (word >> 5) & ((1 << bits) - 1)
+    if displacement >= 1 << (bits - 1):
+        displacement -= 1 << bits
+    target = pc + 4 * displacement
+    _require(_address(target), "branch target outside address space")
     return target

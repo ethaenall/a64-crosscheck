@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Run a fixed, reviewed Rattle distance body assembled into a Mac test executable."""
+"""Run fixed, reviewed Rattle bodies assembled into a Mac test executable."""
 from pathlib import Path
 import platform
 import random
@@ -22,6 +22,17 @@ _REVIEWED = (
 )
 
 
+_CHOICE = _REVIEWED[:8] + _REVIEWED[9:12] + (0x54000062,)
+_RESTORE = (0xa97ed3b3,) + _REVIEWED[-3:]
+_FUNCTIONS = {
+    "distance": (_REVIEWED, lambda a, b: abs(a - b)),
+    "minimum": (_CHOICE + (0xaa1303e9, 0x14000003, 0xaa1403e9, 0xaa1403f3, 0xaa1303e0)
+                + _RESTORE, min),
+    "maximum": (_CHOICE + (0xaa1403e9, 0x14000003, 0xaa1303e9, 0xaa1303f4, 0xaa1403e0)
+                + _RESTORE, max),
+}
+
+
 def _pairs():
     # Include both orders, equality, carries across each bit and wrap at 2**64.
     mask = (1 << 64) - 1
@@ -42,13 +53,14 @@ def _pairs():
         yield (a + 1) & mask, a
 
 
-def exercise(work: Path, words: list[int], required=()) -> int:
+def exercise(work: Path, words: list[int], required=(), *, function="distance") -> int:
     """Build in an empty private directory and check every full-width result."""
     body = tuple(words)
-    if any(type(w) is not int for w in body) or body != _REVIEWED:
-        raise ValueError("refusing to execute unreviewed distance instructions")
+    reviewed, expected = _FUNCTIONS[function]
+    if any(type(w) is not int for w in body) or body != reviewed:
+        raise ValueError(f"refusing to execute unreviewed {function} instructions")
     if platform.system() != "Darwin" or platform.machine() != "arm64":
-        raise RuntimeError("native distance checks require Apple silicon")
+        raise RuntimeError(f"native {function} checks require Apple silicon")
     work = work.resolve(strict=True)
     if any(work.iterdir()):
         raise ValueError("expected an empty private build directory")
@@ -56,9 +68,9 @@ def exercise(work: Path, words: list[int], required=()) -> int:
         for word in body:
             out.write(f"    .long 0x{word:08x}\n")
 
-    exe = work / "check-distance"
+    exe = work / f"check-{function}"
     subprocess.run(["/usr/bin/cc", "-arch", "arm64", "-O2", "-Wall", "-Wextra", "-Werror",
-                    _HERE / "check.c", _HERE / "call.S", "-I", work, "-o", exe],
+                    f'-DFUNCTION_NAME="{function}"', _HERE / "check.c", _HERE / "call.S", "-I", work, "-o", exe],
                    check=True, timeout=60)
     symbols = subprocess.check_output(["/usr/bin/nm", "-n", exe], text=True, timeout=20)
 
@@ -85,13 +97,13 @@ def exercise(work: Path, words: list[int], required=()) -> int:
         if word >> 26 == 0b100101:
             calls.append(branch_target(addr, word))
     if calls != [pc]:
-        raise ValueError("wrapper must call the exact distance body once")
+        raise ValueError(f"wrapper must call the exact {function} body once")
 
     missing = set(required)
     data = bytearray()
     for a, b in _pairs():
         missing.discard((a, b))
-        data.extend(struct.pack("<QQQ", a, b, abs(a - b)))
+        data.extend(struct.pack("<QQQ", a, b, expected(a, b)))
     if missing:
         raise ValueError(f"unexercised main inputs {sorted(missing)}")
     count = len(data) // 24

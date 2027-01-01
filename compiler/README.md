@@ -4,7 +4,9 @@ The [Rattle program](fixture/distance_demo.rt) computes the unsigned distance be
 
 A caller that always returned 42 could pass the first example. One of the nine builds therefore compares the correct answer, 42, against 43. Both Lean and the native run must follow the other branch and return 1. The hardware test also reads all 64 bits of the function result, including values too large to fit in a process exit status.
 
-## What Lean checks
+The [minimum](fixture/minimum.rt) and [maximum](fixture/maximum.rt) fixtures each emit a 21-word function. [Choice](Compiled/Choice.lean) proves all inputs through the unsigned comparison, both arms, the join and RET. [ChoiceLinked](Compiled/ChoiceLinked.lean) discharges the entry conditions at each actual call. Each callee returns in 18 steps and preserves every general register except X0 and X9. The [Wave 3 results](../results/arm64-proofs-w3.md) distinguish the universal callee claims from the two fixed 39-step caller executions.
+
+## What Lean checks for distance
 
 | Claim | Evidence |
 | --- | --- |
@@ -27,7 +29,7 @@ With trusted checkouts of the [pinned models](../results/compiler.md), Python 3.
 python3 -IBu compiler/check.py --replay --open "$OPEN" --foundation "$FOUNDATION"
 ```
 
-This rebuilds the proofs of the recorded words in both models. It checks 25 theorem dependencies per model and requires Lean to reject a wrong instruction, status and step count. These frame proofs require no stack alignment hypothesis. Newer Open Rattle memory rules are covered separately for [mixed calls](../proofs/README.md). Replay does not build or run a new Rattle program.
+This rebuilds the proofs of the recorded words in both models. For each model it audits 40 theorems and requires Lean to reject three altered instructions, a false exit status and an incorrect step count. These frame proofs require no stack alignment hypothesis. Newer Open Rattle memory rules are covered separately for [mixed calls](../proofs/README.md). Replay does not build or run a new Rattle program.
 
 ## Reproduce locally
 
@@ -39,11 +41,13 @@ python3 -B -m unittest discover -s compiler
 python3 -B compiler/check.py --compiler "$MAC_PORT" --open "$OPEN" --foundation "$FOUNDATION"
 ```
 
-The model paths can point to a checkout or its `arm64-model` directory. The driver uses private temporary build directories and the supplied compiler's `prove_macos.py`. It checks the compiler and AnTT library against stages 2–4, checks the 42 logic libraries in two fresh caches, and requires identical baseline theorem files and executables. Four incorrect programs must fail at the expected proof obligations.
+The model paths can point to a checkout or its `arm64-model` directory. The driver uses private temporary build directories and the supplied compiler's `prove_macos.py`. It checks the compiler and AnTT library against stages 2–4, checks the 42 logic libraries in two fresh caches, and requires identical baseline theorem files and executables. Four incorrect distance programs and a wrong arm in each selection program must fail at the expected proof obligations.
 
 [build_cases.py](build_cases.py) checks the macOS signature and extracts the little-endian instruction words from `__TEXT,__text`. It resolves the actual BL relative to its own address. It regenerates [Extracted.lean](Compiled/Extracted.lean) with the executable digests, addresses and words and checks the entire file against the reviewed snapshot. A changed compiler output stops the run for review. The verifier also changes each bit in the two baseline functions in memory and requires every change to affect the proof input and fail the word comparison.
 
-[check.py](check.py) rebuilds both models, the original model tests and the proofs with warnings treated as errors. It replays the proof modules, checks axiom dependencies and reruns `leanchecker --fresh` including imports. Separate controls must fail on a changed instruction, a wrong status and a wrong execution length. Only after these checks does the driver run the nine Rattle executables and the [native harness](hardware/native.py). The harness statically links the exact 26 words, reads them back, checks the call target, and compares X0 against Python's `abs(a - b)` while checking X19–X29 and SP.
+[choices.py](choices.py) reads each signed selection image and requires exact agreement with [ChoiceWords.lean](Compiled/ChoiceWords.lean). It checks all 2,880 one-bit changes to these two callers and callees. The source contracts use natural-number subtraction with a floor at zero, so `a − (a − b)` specifies minimum and `a + (b − a)` specifies maximum.
+
+[check.py](check.py) rebuilds both models, the original model tests and the proofs with warnings treated as errors. It replays the proof modules, checks axiom dependencies and reruns `leanchecker --fresh` including imports. Separate controls must fail on three changed instructions, a wrong status and a wrong execution length. Only after these checks does the driver run the eleven Rattle executables and the [native harness](hardware/native.py). The harness statically links each reviewed body, reads back its words, checks the call target and compares X0 against Python's `abs(a - b)`, `min(a, b)` or `max(a, b)` while checking X19–X29 and SP.
 
 ## Where the guarantee ends
 

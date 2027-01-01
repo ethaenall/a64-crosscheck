@@ -18,7 +18,7 @@ int main(void) {
             regs.before[i] = triple[0] + UINT64_C(0x9e3779b97f4a7c15) * (i + 1);
         uint64_t result = call_distance(triple[0], triple[1], &regs);
         if (result != triple[2]) {
-            fprintf(stderr, "distance(%" PRIu64 ", %" PRIu64 ") returned %" PRIu64
+            fprintf(stderr, FUNCTION_NAME "(%" PRIu64 ", %" PRIu64 ") returned %" PRIu64
                     ", expected %" PRIu64 "\n", triple[0], triple[1], result, triple[2]);
             return 1;
         }

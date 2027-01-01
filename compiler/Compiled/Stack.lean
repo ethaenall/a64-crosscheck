@@ -201,4 +201,56 @@ theorem untouched (t : State) (i : Fin 32) (p : i ≠ 19) (q : i ≠ 20)
           t.regs i) = _
   rw [if_neg u, if_neg r, if_neg q, if_neg p]
 
+/-- Smaller frame used by both unsigned comparisons. Only X19/X20
+are spilled below the frame pointer. -/
+def spillOne (s : State) := exec (exec (save s) (.subImm 31 31 176)) (.stp 19 20 29 2 125)
+
+def popOne (t : State) := exec t (.ldp 19 20 29 2 125)
+
+theorem returned_one (s t : State) (lo : s.sp.toNat < Mixed.limit) (space : 56 ≤ s.sp.toNat)
+    (link : (s.regs 30).toNat < Mixed.limit)
+    (fp : t.regs 29 = s.sp - 16) (mem : t.mem = (spillOne s).mem) :
+    let u := restore (popOne t)
+    u.sp = s.sp ∧ u.pc = s.regs 30 ∧ u.regs 29 = s.regs 29 ∧ u.regs 30 = s.regs 30 ∧
+    u.regs 19 = s.regs 19 ∧ u.regs 20 = s.regs 20 ∧
+    (∀ i, i ≠ 19 → i ≠ 20 → i ≠ 29 → i ≠ 30 → u.regs i = t.regs i) ∧
+    ∀ j : Nat, j < s.sp.toNat - 40 ∨ s.sp.toNat ≤ j → u.mem j = s.mem j := by
+  have bounds := (slots s.sp lo space).1
+  have back := pairRead (save s) (slot (s.sp - 16) 125) (s.regs 19) (s.regs 20) (by omega)
+  have m : t.mem = (writePair (save s) (slot (s.sp - 16) 125) (s.regs 19) (s.regs 20)).mem := by
+    have first (v : State) :
+        (exec (exec v (.subImm 31 31 176)) (.stp 19 20 29 2 125)).mem =
+        (writePair v (slot (v.regs 29) 125) (v.regs 19) (v.regs 20)).mem := by
+      simp only [exec, readReg, readRegSP, nextPc, writeRegSP, slot, writePair,
+        show ((31 : Fin 32).val == 31) = true from rfl,
+        show ((29 : Fin 32).val == 31) = false from rfl,
+        show ((19 : Fin 32).val == 31) = false from rfl,
+        show ((20 : Fin 32).val == 31) = false from rfl,
+        show ((2 : Fin 4).val == 2) = true from rfl,
+        show ((2 : Fin 4).val == 1) = false from rfl,
+        Bool.false_eq_true, if_true, if_false]
+      rfl
+    rw [mem, spillOne, first, (saved s lo (by omega)).2.1]
+    rfl
+  have outsidePair (j : Nat) (hj : j < s.sp.toNat - 40 ∨ s.sp.toNat - 24 ≤ j) :
+      t.mem j = (save s).mem j := by
+    rw [m, apart _ _ _ _ _ (by omega) (by omega)]
+  obtain ⟨sp, pc, fp', lr⟩ := restoredAbove s (popOne t) lo (by omega) link fp
+    (fun j h => outsidePair j (by omega))
+  refine ⟨sp,pc,fp',lr,?_,?_,?_,?_⟩
+  · rw [other _ 19 (by decide) (by decide)]
+    change read t (slot (t.regs 29) 125) = _
+    rw [fp, sameRead _ _ m]
+    exact back.1
+  · rw [other _ 20 (by decide) (by decide)]
+    change read t (slot (t.regs 29) 125 + 8) = _
+    rw [fp, sameRead _ _ m]
+    exact back.2
+  · intro i p q h k
+    rw [other _ i h k]
+    change (if i = 20 then _ else if i = 19 then _ else t.regs i) = _
+    rw [if_neg q, if_neg p]
+  · intro j hj
+    exact (outsidePair j (by omega)).trans ((saved s lo (by omega)).2.2 j (by omega))
+
 end Compiled

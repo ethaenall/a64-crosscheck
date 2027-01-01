@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Boundary checks for emitted examples, without a compiler or a CPU requirement."""
+"""Boundary checks for emitted examples and Apple silicon diagnostics."""
 from dataclasses import replace
 from pathlib import Path
+import platform
 import struct
+import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
-from build_cases import BASE, CASES, Image, extract, observations, replace_once
-from hardware.native import _pairs, _REVIEWED, exercise
+import choices
+from build_cases import BASE, CASES, Image, extract, observations, replace_once, run_images
+from hardware.native import _FUNCTIONS, _pairs, _REVIEWED, exercise
 
 
 def sample():
@@ -24,6 +28,47 @@ class TestInputs(unittest.TestCase):
         self.assertFalse({(a, b) for _, a, b, _ in CASES} - set(pairs))
         self.assertIn((0, (1 << 64) - 1), pairs)
         self.assertIn(((1 << 64) - 1, 0), pairs)
+
+    def test_choice_images_are_distinct_and_pinned(self):
+        images = [Image(name, a, b, 42, Path("absent"), "0" * 64, (0,) * 24,
+                        _FUNCTIONS[name][0], 10, BASE + 0x784)
+                  for name, a, b, _ in choices.CASES]
+        text = choices.observations(images)
+        for image, other in zip(images, images[::-1]):
+            self.assertIn(f"theorem words_{image.name}", text)
+            self.assertEqual(len(image.fn), 21)
+            with self.assertRaisesRegex(ValueError, "unreviewed"):
+                exercise(Path("absent"), list(other.fn), function=image.name)
+            for j in range(len(image.fn)):
+                body = list(image.fn)
+                body[j] ^= 1
+                with self.assertRaisesRegex(ValueError, "unreviewed"):
+                    exercise(Path("absent"), body, function=image.name)
+        for invalid in (images[::-1], images[:1], [replace(images[0], status=1), images[1]]):
+            with self.assertRaisesRegex(ValueError, "wrong choice cases"):
+                choices.observations(invalid)
+
+    @patch("build_cases.digest", return_value="0" * 64)
+    @patch("build_cases.subprocess.run")
+    @patch("builtins.print")
+    def test_report_distinguishes_callee_from_exit_status(self, output, run, _digest):
+        run.return_value.returncode = 42
+        run.return_value.stdout = run.return_value.stderr = b""
+        run_images([replace(sample()[0], name="minimum")], min)
+        self.assertIn("proved result 19, observed exit 42", output.call_args.args[0])
+
+    @unittest.skipUnless((platform.system(), platform.machine()) == ("Darwin", "arm64"),
+                         "the Mach-O harness runs on Apple silicon")
+    def test_native_failure_names_the_selected_body(self):
+        for name, value in (("minimum", 19), ("maximum", 61), ("distance", 42)):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                with patch("hardware.native._pairs", return_value=[(19, 61)]):
+                    self.assertEqual(exercise(work, list(_FUNCTIONS[name][0]), function=name), 1)
+                failure = subprocess.run([work / f"check-{name}"], input=struct.pack("<QQQ", 19, 61, 99),
+                                         capture_output=True, timeout=10)
+                self.assertEqual(failure.returncode, 1)
+                self.assertEqual(failure.stderr, f"{name}(19, 61) returned {value}, expected 99\n".encode())
 
     def test_body_is_fixed_before_build(self):
         for i in range(len(_REVIEWED)):

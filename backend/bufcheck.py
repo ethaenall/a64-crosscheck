@@ -109,3 +109,84 @@ def verify(repo: Path, work: Path) -> None:
     print(f"PASS strict MIR load_imm: {len(cases) * len(values)} sequences, "
           "all 16 occupancy patterns and 32 destination codes, rejected changed last word",
           flush=True)
+
+
+def branch_limits(repo: Path, work: Path) -> None:
+    """Reproduce the first forward imm19 overflow at the pinned buf.rt patch sites."""
+    src = repo / "rattle/compiler/backend/arm64/src"
+    patch = (src / "buf.rt").read_text(encoding="utf-8")
+    for expr in ("cbz(rt, delta_words)", "cbnz(rt, delta_words)", "b_cond(c, delta_words)"):
+        if f"=> {expr}," not in patch:
+            raise ValueError(f"review changed label patch {expr}")
+    # Nonnegative inputs also work in the original strict interpreter. Keep
+    # the expected words independent of the lifted Lean expressions.
+    test = """mod arm64;
+use arm64::*;
+fn main() -> u8 {
+    let delta_words = (262144i64).wrapping_sub(0);
+    if cbz(9, 262143) != 0xb47fffe9 { return 1; }
+    if cbnz(9, 262143) != 0xb57fffe9 { return 2; }
+    if b_cond(Cond::Eq, 262143) != 0x547fffe0 { return 3; }
+    if cbz(9, delta_words) != 0xb4800009 { return 4; }
+    if cbnz(9, delta_words) != 0xb5800009 { return 5; }
+    if b_cond(Cond::Eq, delta_words) != 0x54800000 { return 6; }
+    97
+}
+"""
+    source = (src / "arm64.rt").read_text(encoding="utf-8")
+    result = _interpret(repo, work, source, test)
+    if result != "returned 97":
+        raise ValueError(f"unexpected imm19 boundary behavior: {result}")
+    print("REPRODUCED CBZ, CBNZ and B.cond wrap from +262144 to -262144 words", flush=True)
+
+
+def _stack_cases():
+    for i, width in enumerate(("B8", "B16", "B32", "B64")):
+        size = 1 << i
+        for frame, base, off in (
+            (512, "FP", -264), (512, "FP", -257), (512, "FP", -256),
+            (512, "X9", -264), (0, "FP", -264), (512, "FP", -512),
+            (512, "FP", -513), (512, "FP", -(1 << 63) + 1),
+            (4096*size + 272, "FP", -272 - size),
+            (4096*size + 272, "FP", -272),
+            (4096*size + 272, "FP", -273),
+        ):
+            slot, remainder = divmod(frame + off, size)
+            valid = (frame and base == "FP" and off < -256 and not remainder and 0 <= slot < 4096)
+            yield width, frame, base, off, slot if valid else None
+
+
+def stack_offsets(repo: Path, work: Path) -> None:
+    """Keep the original method body and only the CodeBuf field it reads."""
+    src = repo / "rattle/compiler/backend/arm64/src"
+    text = (src / "buf.rt").read_text(encoding="utf-8")
+    method = text[text.index("    fn stack_offset"):].split("\n    }", 1)[0] + "\n    }"
+    if method.count("self.frame.wrapping_add(off as u64)") != 1:
+        raise ValueError("review changed SP-relative stack offset")
+    module = (src / "arm64.rt").read_text(encoding="utf-8")
+    header = """mod arm64;
+use arm64::*;
+#[derive(Drop)]
+struct CodeBuf { frame: u64 }
+impl CodeBuf {
+"""
+    body = ["}", "fn main() -> u8 {"]
+    for i, (width, frame, base, off, want) in enumerate(_stack_cases(), 1):
+        some = "false" if want is None else f"n == {want}"
+        none = "true" if want is None else "false"
+        body.append(f"""    let b{i} = CodeBuf {{ frame: {frame} }};
+    let ok{i} = match b{i}.stack_offset(Width::{width}, {base}, {off}) {{
+        Some(n) => {some}, None => {none},
+    }};
+    if !ok{i} {{ return {i}; }}""")
+    body.append("    97\n}\n")
+    fixture = header + method + "\n" + "\n".join(body)
+    work.mkdir()
+    fault = _interpret(repo, work / "original", module, fixture)
+    if not (fault.startswith("faulted: LossyCast\n") and "in enc::impl-CodeBuf::stack_offset " in fault):
+        raise ValueError(f"missing deep frame cast fault: {fault}")
+    fixed = fixture.replace("off as u64", "off.cast_unsigned()")
+    result = _interpret(repo, work / "reinterpreted", module, fixed)
+    if result != "returned 97":
+        raise ValueError(f"unexpected stack_offset result: {result}")
+    print(f"REPRODUCED stack_offset LossyCast, {i} cases passed with cast_unsigned", flush=True)

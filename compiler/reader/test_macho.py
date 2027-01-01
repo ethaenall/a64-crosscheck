@@ -6,9 +6,9 @@ import unittest
 from unittest.mock import patch
 
 if __package__:
-    from .macho import _text_image, branch_target, checked_words, text_segment
+    from .macho import _text_image, adr_target, branch_target, checked_words, conditional_target, text_segment
 else:
-    from macho import _text_image, branch_target, checked_words, text_segment
+    from macho import _text_image, adr_target, branch_target, checked_words, conditional_target, text_segment
 
 VM, OFF = 0x100000000, 512
 PC = VM + OFF
@@ -56,6 +56,25 @@ class ImageTests(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 _text_image(image(**args))
 
+    def test_unresolved_text_relocations(self):
+        for off, count in ((OFF, 1), (0, 1), (OFF, 0), (0xffffffff, 0xffffffff)):
+            data = bytearray(image())
+            struct.pack_into("<II", data, 32 + 72 + 56, off, count)
+            with self.assertRaisesRegex(ValueError, "relocations"):
+                _text_image(data)
+
+    def test_relocation_attributes_and_file_alignment(self):
+        for flags in (0x80000500, 0x80000600, 0x80000700):
+            with self.assertRaisesRegex(ValueError, "relocations"):
+                _text_image(image(flags=flags))
+        # Shift the segment file mapping and section together so that the
+        # VM address still meets the declared 16-byte alignment.
+        data = bytearray(image(off=OFF + 4, align=4)) + bytes(4)
+        struct.pack_into("<Q", data, 32 + 40, 4)
+        with self.assertRaisesRegex(ValueError, "alignment"):
+            _text_image(data)
+        self.assertEqual(_text_image(image(align=4)), (PC, CODE))
+
     def test_failed_signature_or_changed_file(self):
         with patch("subprocess.run") as verify, patch.object(Path, "read_bytes") as read:
             read.return_value = image()
@@ -96,6 +115,54 @@ class WordTests(unittest.TestCase):
                          (PC+1, BL), (0, 0x97FFFFFF), (2**64-4, BL)):
             with self.subTest(pc=pc, word=word), self.assertRaises(ValueError):
                 branch_target(pc, word)
+
+    def test_compare_and_test_targets(self):
+        for base in (0x34000000, 0x35000000, 0xb4000000, 0xb5000000,
+                     0x36000000, 0x37000000, 0xb6000000, 0xb7000000):
+            limit = 8192 if base & (1 << 25) else 262144
+            for delta in (-limit, -1, 0, 1, limit - 1):
+                word = base | (delta % (2 * limit)) << 5 | 31
+                if limit == 8192:
+                    word |= 31 << 19
+                self.assertEqual(conditional_target(PC, word), PC + delta * 4)
+        for pc, word in ((PC + 1, 0xb4000000), (0, 0xb4800000), (2**64-4, 0x36000020),
+                         (PC, 0x54000000), (PC, -1), (PC, 0x134000000), (PC, True)):
+            with self.assertRaises(ValueError):
+                conditional_target(pc, word)
+
+    def test_adr_byte_targets_and_limits(self):
+        for word, delta in ((0x10000000, 0), (0x30000000, 1), (0x50000000, 2),
+                            (0x70000000, 3), (0x10000020, 4), (0x70ffffff, -1),
+                            (0x10ffffe0, -4), (0x10800000, -(1 << 20)),
+                            (0x707fffe0, (1 << 20) - 1)):
+            self.assertEqual(adr_target(PC, word), PC + delta)
+        self.assertEqual(adr_target(2**64 - 4, 0x70000000), 2**64 - 1)
+        self.assertEqual(adr_target(4, 0x10ffffe0), 0)
+        for pc, word in ((PC + 1, 0x10000000), (0, 0x70ffffff), (2**64 - 4, 0x10000020),
+                         (PC, 0x90000000), (PC, 0x110000000), (PC, -1), (PC, True)):
+            with self.subTest(pc=pc, word=word), self.assertRaises(ValueError):
+                adr_target(pc, word)
+
+    def test_each_adr_bit(self):
+        for bit in range(32):
+            word = 0x10000000 ^ (1 << bit)
+            if bit in (24, 25, 26, 27, 28, 31):
+                with self.assertRaises(ValueError):
+                    adr_target(PC, word)
+            elif bit < 5:
+                self.assertEqual(adr_target(PC, word), PC)
+            else:
+                amount = bit - 29 if bit >= 29 else bit - 3
+                self.assertEqual(adr_target(PC, word), PC + (-1 if bit == 23 else 1) * (1 << amount))
+
+    def test_each_bl_bit(self):
+        for bit in range(32):
+            word = 0x94000000 ^ (1 << bit)
+            if bit >= 26:
+                with self.assertRaises(ValueError):
+                    branch_target(PC, word)
+            else:
+                self.assertEqual(branch_target(PC, word), PC + (-4 if bit == 25 else 4) * (1 << bit))
 
 
 if __name__ == "__main__":
