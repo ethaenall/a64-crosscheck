@@ -2,6 +2,8 @@
 
 The [Mac workflow for Foundation #610](https://github.com/rattle-foundation/rattle/actions/runs/51897720755) built an archive from the [test merge at e8d88ca](https://github.com/rattle-foundation/rattle/commit/e8d88ca476e8b497dffd9cf6fab66480d01f7b8d). The PR head was `15f7075c0`. Use the test merge when checking the compiler’s build ID. This was a CI artifact. No compiler or Foundation release is distributed here.
 
+If you already have `mac-report.json` or its Actions ZIP, [audit the report offline](mac-report-audit.md) without downloading the compiler.
+
 ## What changed
 
 The archive, compiler and source commit changed from the first [local package](../candidate/manifests/foundation-f71c807.json). The old proof digest also failed. The new compiler UUID changes the kernel build ID embedded in the theorem file. Two fresh builds produced the same new theorem digest. Comparison of all 11 module bodies found no differences. The [second manifest](../candidate/manifests/foundation-ci-e8d88ca.json) keeps the original pin intact.

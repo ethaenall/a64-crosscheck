@@ -78,6 +78,7 @@ A model path can also point directly to `arm64-model`. The driver copies Lean so
 | Why did a signed executable change? | [Compare two Mac builds](docs/mac-image-review.md) |
 | Does the Mac target actually select Mac code and library values? | [Target selection across edits](docs/releases.md#check-the-mac-target) |
 | Will the archive install on a clean Mac? | [Install test, measurements and repeat runs](docs/releases.md) |
+| Is the Mac CI report complete and internally consistent? | [Audit a saved report offline](docs/mac-report-audit.md) |
 | Which parts of the backend are covered? | [Encoding and execution results](results/backend.md) |
 
 The compiler checks cover specific instructions, functions and builds. The compiler, OS, and CPU remain outside any whole-system proof. This is an independent project by [Ethan](https://github.com/ethaenall). [Source credits](NOTICE) include the Rattle port and model authors.
