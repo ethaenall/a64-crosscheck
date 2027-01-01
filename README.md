@@ -67,6 +67,22 @@ python3 -m a64check replay --model "$OPEN" --model "$FOUNDATION"
 
 A model path can also point directly to `arm64-model`. The driver copies Lean sources into a temporary build directory. It uses the project's `test/Crosscheck.lean` if present or the [bundled reader](a64check/Crosscheck.lean) otherwise. Neither checkout needs a patch. Identical A64 sources count as a duplicate even with different readers. Each reported source digest covers the model sources, toolchain pin and reader.
 
+## Shrink a model mismatch
+
+If replay reports a disagreement, run the reducer against the same trusted model and recording.
+
+```sh
+a64check reduce run.json --model "$OPEN" --json
+```
+
+Omit `run.json` for the bundled recording. By default the reducer picks the first mismatch. To investigate another one, add `--function 17 --input 1` using the numbers from replay. The command validates the whole recording, builds the Lean reader and checks the full reply. It runs the model with synthetic addresses. It never executes the recorded instructions on your CPU.
+
+The JSON includes the original and reduced results, the model and corpus digests and a `reader_input` string you can feed to the same Lean reader. Exit 0 means it reproduced a disagreement. If the model agrees, the reply is incomplete or the mismatch fails to repeat alone, the command exits nonzero.
+
+Try `python3 tools/controls.py "$OPEN/arm64-model"` on the [pinned model](https://github.com/openrattleorg/rattle/tree/84834120158b500e9003f7c1b0a5cff97b80c449/arm64-model). The last control makes a temporary copy of the model skip the first instruction after each call. With zero operands the result still matches. Function 17 shrinks from 32 calls to one, leaving seven instruction words. The model takes six steps where Python expects seven.
+
+The reducer keeps the input and the first differing field. It stops when removing any one remaining [operation](a64check/spec.py) loses that mismatch. A call frame and a conditional pair each count as one operation. The values can change. Check the cause in the smaller program before filing a bug. Other deletion orders can give smaller examples.
+
 ## Check a compiler
 
 | Question | Start here |

@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from a64check.corpus import Plan, collect
+from a64check.reduce import minimize
 from a64check.models import build, check, source_files
 
 
@@ -67,6 +68,13 @@ def run(model: Path, root: Path) -> None:
                 print(f"Caught {name} — {message}", flush=True)
             else:
                 raise RuntimeError(f"The suite missed {name}")
+            if field == "steps" and program == "c":
+                # Same planted BL error, but start from 32 nested calls.
+                report = minimize(binary, batch, function=17, case=1)
+                if (report["field"] != "steps" or report["original"]["words"] != 193
+                        or report["reduced"] != dict(operations="c", words=7, expected=7, actual=6)):
+                    raise RuntimeError("failed to isolate the skipped addition")
+                print("Reduced 32 nested calls to one. Expected 7 steps, observed 6.")
     print(f"Caught {len(CONTROLS)} of {len(CONTROLS)} model errors")
 
 

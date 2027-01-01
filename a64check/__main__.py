@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import __version__, corpus, models
+from . import __version__, corpus, models, reduce
 
 SAMPLE = Path(__file__).with_name("sample.json")
 
@@ -32,11 +32,41 @@ def parse(argv):
     replay = actions.add_parser("replay", help="check a saved run without executing its instructions")
     replay.add_argument("recording", nargs="?", type=Path, default=SAMPLE,
                         help="saved run (default: the included 1,024-case recording)")
+    shrink = actions.add_parser("reduce", help="isolate a replay mismatch and shrink its program")
+    shrink.add_argument("recording", nargs="?", type=Path, default=SAMPLE)
+    shrink.add_argument("--model", required=True, type=Path, help="trusted Rattle checkout or arm64-model")
+    shrink.add_argument("--function", type=int, help="select one original function (1-based)")
+    shrink.add_argument("--input", type=int, help="select one input of that function (1-based)")
+    shrink.add_argument("--json", action="store_true", help="include the exact Lean reader input in JSON")
     for cmd in (native, replay):
         cmd.add_argument("--model", action="append", type=Path, default=[], metavar="PATH",
                          help="trusted local Rattle checkout or arm64-model folder, repeatable")
         cmd.add_argument("--json", action="store_true", help="emit a machine-readable report")
     return parser.parse_args(argv)
+
+
+def reduce_recording(args):
+    batch = corpus.replay(args.recording)
+    reduce.check_selection(batch, args.function, args.input)
+    root = args.model
+    folder = root / "arm64-model" if (root / "arm64-model").is_dir() else root
+    fingerprint = models.fingerprint(folder)
+    with tempfile.TemporaryDirectory(prefix="a64check-reduce-") as tmp:
+        binary = models.build(folder, Path(tmp))
+        report = reduce.minimize(binary, batch, args.function, args.input)
+    if fingerprint != models.fingerprint(folder):
+        raise ValueError("model source files changed during the run")
+    report.update(mode="reduce", version=__version__, source_sha256=fingerprint,
+                  corpus_sha256=batch.summary()["corpus_sha256"])
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        before, after = report["original"], report["reduced"]
+        print(f"Model mismatch in {report['field']} at function {report['function']}, input {report['input']}")
+        print(f"{before['words']} -> {after['words']} words, "
+              f"expected {after['expected']}, got {after['actual']} after reduction")
+        print(report["reader_input"], end="")
+    return 0
 
 
 def execute(args):
@@ -87,6 +117,8 @@ def execute(args):
 def main(argv=None):
     args = parse(sys.argv[1:] if argv is None else argv)
     try:
+        if args.command == "reduce":
+            return reduce_recording(args)
         report = execute(args)
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"a64check failed. {exc}", file=sys.stderr)
