@@ -98,6 +98,10 @@ python3 -m a64check run --profile calls --seed 23 --functions 512 --inputs 256 \
 
 The original theorem in [Calls.lean](https://github.com/rattle-foundation/rattle/blob/df97df8cbe59ac4da461d405873b26126ad74f35/arm64-model/test/A64Test/Calls.lean) applies to that smaller generator. The [mixed-function proof](proofs/README.md) extends the guarantee to all 15 templates, including both paths through every conditional branch and exact dynamic step counts. These results establish neither general ARM64 correctness nor correctness of either compiler. They do not cover arbitrary loads, faults, tagged addresses, intermediate memory states or runtime performance. The models share ancestry, so agreement between them alone is weak evidence.
 
+## Check an indirect call
+
+What if a call returns normally but skips its callee? The [BLR experiment](conformance/blr/README.md) compares two indirect calls with a one-instruction change that bypasses the callee. Lean checks all three functions against the words read from the native executable. For BLR X30, only the result in X0 gives away the skipped call among the registers we measure.
+
 ## Check the Lean proofs
 
 From the source tree, with the two model paths set as above, run

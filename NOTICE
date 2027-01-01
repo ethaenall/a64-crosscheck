@@ -19,6 +19,13 @@ The earlier single-instruction oracle credits roscopeco and collaborators.
 Neither project's A64 model, compiler nor original single-instruction
 native runner is included.
 
+The indirect-call probes adapt Ethan's BLR cases in Foundation PR #1553.
+https://github.com/rattle-foundation/rattle/pull/1553
+Saad Fikri suggested the skipped-callee control and contributed the
+recording regression test upstream. This suite adds a three-image native
+comparison, whole-function proofs and checks against the linked words.
+It uses the Foundation A64 model externally.
+
 The Mach-O reader adapts Ethan's earlier local compiler-output check
 in arm64-model/oracle/emitted/check.py at bd5b1e028. The compiler proofs
 add an unsigned distance program, both register-spill pairs, conditional

@@ -83,6 +83,15 @@ jobs:
           mkdir lean
           zstd -dc lean.tar.zst | tar -xf - -C lean --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: rattle-foundation/rattle
+          ref: 9ed53745c33f923045e061685c80ff6c36f0f151
+          sparse-checkout: arm64-model
+          path: models/indirect
+          persist-credentials: false
+      - name: Prove both indirect calls and the skipped callee against the linked words
+        run: python3 -IB conformance/blr/verify.py models/indirect --native 4096
       - name: Check native observations and both models
         run: python3 proofs/verify.py --open models/open --foundation models/foundation --live --fresh --controls "$RUNNER_TEMP/live.json"
       - name: Check the Open Rattle model with aligned memory cells
