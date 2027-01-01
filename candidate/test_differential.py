@@ -162,6 +162,15 @@ class BatchOrder(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "sessions"):
                 list(diff._batches([1], count, self.fail))
 
+    def test_run_rejects_bad_jobs_before_the_control_build(self):
+        for jobs in (0, -1, 7, 2.5, True):
+            with self.subTest(jobs=jobs), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                with mock.patch.object(diff, "session") as session:
+                    with self.assertRaisesRegex(ValueError, "sessions"):
+                        diff.run(root, root, root, jobs=jobs)
+                    session.assert_not_called()
+
 
 class ExtendedCases(unittest.TestCase):
     @classmethod

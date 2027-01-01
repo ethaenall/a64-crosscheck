@@ -266,10 +266,14 @@ def session(kit, root, env, mode, cases, fault=False, *, rust_dialect=False):
         return got
 
 
-def _batches(cases, jobs, compile_batch):
-    """Schedule independent sessions in bounded windows, keeping edit and report order."""
+def _check_jobs(jobs):
     if type(jobs) is not int or not 1 <= jobs <= 6:
         raise ValueError("use 1 to 6 compiler sessions")
+
+
+def _batches(cases, jobs, compile_batch):
+    """Schedule independent sessions in bounded windows, keeping edit and report order."""
+    _check_jobs(jobs)
     groups = [cases[i:i+BATCH] for i in range(0, len(cases), BATCH)]
     if jobs == 1:
         for group in groups:
@@ -284,6 +288,7 @@ def _batches(cases, jobs, compile_batch):
 def run(kit, root, out, *, count=ORIGINAL, jobs=1):
     if count not in (ORIGINAL, EXPANDED):
         raise ValueError("unknown differential profile")
+    _check_jobs(jobs)
     env = clean_environment(root)
     cases = list(corpus(count))
     results = []
