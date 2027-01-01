@@ -9,4 +9,5 @@ for folder in tests proofs compiler compiler/reader backend backend/source backe
   echo "Testing $folder"
   python3 -m unittest discover -s "$folder"
 done
+python3 -IB conformance/bl/test_run.py
 python3 -IB candidate/matrix.py candidate/evidence

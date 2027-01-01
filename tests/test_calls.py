@@ -5,10 +5,22 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from a64check import corpus, models
+from a64check import corpus, models, spec
 
 
 class Calls(unittest.TestCase):
+    def test_single_call_in_shared_recording(self):
+        sample = corpus.replay(Path(__file__).parents[1] / "a64check/sample.json")
+        call = sample.programs[15]
+        self.assertEqual(call.ops, "c")
+        self.assertEqual(call.words, spec.encode("c"))
+        self.assertEqual(call.words[2], 0x94000004)
+        self.assertEqual(len(call.trials), 32)
+        self.assertEqual({row.args[2] for row in call.trials}, set(range(16)))
+        for row in call.trials:
+            x, y, flags, sp, fp, lr = row.args
+            self.assertEqual(row.want, ((x + y) % 2**64, y, flags, sp, fp, lr, lr, 7))
+
     def test_original_workload(self):
         plan = corpus.Plan(23, 512, 256, "calls")
         programs, groups = plan.generate()

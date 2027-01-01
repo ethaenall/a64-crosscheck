@@ -27,6 +27,8 @@ Expect 32 functions and 1,024 cases. Replay checks the included recording agains
 
 An ARM64 call can reach the right address and still leave the wrong flags for a branch inside the callee. Both projects use the same 1,024 cases from [A64 Crosscheck 0.1.0](https://github.com/ethaenall/a64-crosscheck/releases/tag/v0.1.0).
 
+[Inspect the call in function 16](conformance/bl/). Run `python3 -IB conformance/bl/run.py` on ARM64 macOS or Linux to check all 16 flag inputs at the call site, inside the callee and after return. The control callee clears Z after the entry measurement.
+
 * [Rattle Foundation #654](https://github.com/rattle-foundation/rattle/pull/654) keeps a copy of the runner in its tree. [Mac](https://github.com/rattle-foundation/rattle/actions/runs/51957273691/job/160642340438) and [Linux](https://github.com/rattle-foundation/rattle/actions/runs/51957273691/job/160642340677) each compared native ARM64 results with Python and Lean across 19,644 model steps. When the Linux job made `BL` clear the zero flag in the model, the first input to function 16 produced NZCV 11 instead of 15.
 * [Open Rattle #2040](https://github.com/openrattleorg/rattle/pull/2040) replays the recorded instructions and outcomes in Lean without needing ARM64 hardware. The [model test](https://github.com/openrattleorg/rattle/actions/runs/51955676420/job/160637405386) caught a deliberately incorrect carry rule.
 
