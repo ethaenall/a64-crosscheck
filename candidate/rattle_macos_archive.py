@@ -4,6 +4,7 @@
 """Check a trusted Rattle Mac download without a checkout. See rattle_macos_archive.md."""
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -20,6 +21,7 @@ import threading
 import time
 import unicodedata
 import uuid
+import zlib
 from pathlib import Path
 
 import rattle_macos_cases
@@ -32,6 +34,8 @@ REQUIRED = (*EXECUTABLES, "libantt_facade.dylib", "README.md", "VERSION", "BUILD
             "hello.rt", "examples/hello.rt", "examples/expected/hello.txt",
             *(f"library/{name}/src/lib.rt" for name in LIBRARIES))
 SCHEMA = 1
+MAX_COMPRESSED = 256 << 20
+MAX_EXPANDED = 1152 << 20
 
 
 def sha(path):
@@ -42,10 +46,32 @@ def sha(path):
     return h.hexdigest()
 
 
+def tar_digest(path):
+    """Read through the gzip footer, including padding after the tar end marker."""
+    digest = hashlib.sha256()
+    size = 0
+    with gzip.open(path, "rb") as stream:
+        for data in iter(lambda: stream.read(1 << 20), b""):
+            size += len(data)
+            if size > MAX_EXPANDED:
+                raise ValueError("oversized archive")
+            digest.update(data)
+    return digest.hexdigest()
+
+
 def unpack(archive, destination, digest):
+    package, _ = unpack_with_tar_digest(archive, destination, digest)
+    return package
+
+
+def unpack_with_tar_digest(archive, destination, digest):
     """Only the directory and regular file entries written by pack, in a fresh directory."""
+    if archive.stat().st_size > MAX_COMPRESSED:
+        raise ValueError("oversized archive")
     if not re.fullmatch("[0-9a-f]{64}", digest) or sha(archive) != digest:
         raise ValueError("archive SHA-256 mismatch")
+    # tarfile stops at the tar end marker and may never check the gzip footer.
+    tar_sha = tar_digest(archive)
     seen = set()
     size = 0
     with tarfile.open(archive, "r:gz") as tar:
@@ -73,7 +99,7 @@ def unpack(archive, destination, digest):
                 for block in iter(lambda: src.read(1 << 20), b""):
                     dst.write(block)
             target.chmod(mode)
-    return destination / NAME
+    return destination / NAME, tar_sha
 
 
 def inspect_package(package, commit):
@@ -312,7 +338,7 @@ def main(argv=None):
         root = Path(tmp).resolve()
         try:
             verify(args, root, report)
-        except (OSError, ValueError, tarfile.TarError, EOFError, subprocess.SubprocessError) as exc:
+        except (OSError, ValueError, tarfile.TarError, EOFError, zlib.error, subprocess.SubprocessError) as exc:
             report["error"] = str(exc).replace(str(root), "<install>").replace(str(Path.home()), "~")
             print(f"{report['phase']}: {report['error']}", file=sys.stderr)
         finally:

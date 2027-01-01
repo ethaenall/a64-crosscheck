@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise offline release checks with a self-consistent, inert Mac package."""
 from contextlib import redirect_stderr, redirect_stdout
+import gzip
 from hashlib import sha256
 import io
 import json
@@ -80,6 +81,33 @@ class Release(PackageFixture):
         self.assertEqual(result["hosted_report"], dict(sha256=archive.sha(self.report), commands=2))
         self.assertNotIn("bad edit", stream.getvalue())
         self.assertNotIn(str(self.report), stream.getvalue())
+
+    def test_damaged_gzip_fails_even_with_matching_digest_and_report(self):
+        raw = self.path.read_bytes()
+        for damage, data in (("missing footer", raw[:-8]), ("trailing junk", raw + b"junk")):
+            with self.subTest(damage=damage):
+                self.path.write_bytes(data)
+                checksum = archive.sha(self.path)
+                self.report.write_text(json.dumps(dict(self.hosted, archive_sha256=checksum)))
+                cli = [checksum if arg == self.checksum else arg for arg in self.cli]
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as caught:
+                    inspector.main(cli)
+                self.assertEqual(caught.exception.code, 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertNotIn(str(self.path), err.getvalue())
+
+    def test_compressed_limit_checked_before_decompression(self):
+        with patch.object(archive, "MAX_COMPRESSED", self.path.stat().st_size - 1), \
+                patch.object(gzip, "open", side_effect=AssertionError("unexpected decompression")), \
+                self.assertRaisesRegex(ValueError, "oversized"):
+            inspector.inspect(*self.args)
+
+    def test_expansion_limit_includes_padding_after_tar_end(self):
+        raw = gzip.decompress(self.path.read_bytes())
+        self.path.write_bytes(gzip.compress(raw + bytes(512)))
+        with patch.object(archive, "MAX_EXPANDED", len(raw)), self.assertRaisesRegex(ValueError, "oversized"):
+            inspector.inspect(self.path, archive.sha(self.path), self.commit, manifest.DEFAULT)
 
     def test_existing_callers_can_still_inspect_without_a_report(self):
         old = inspector.inspect(*self.args)

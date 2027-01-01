@@ -2,8 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Compare two independently supplied Mac archives without executing either."""
 import argparse
-import gzip
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,11 +16,9 @@ import rattle_macos_archive as archive
 import verify_preview as preview
 
 BLOCK = 1 << 20
-MAX_COMPRESSED = 256 * BLOCK
-MAX_EXPANDED = 1152 * BLOCK
 
 
-def snapshot(path, dest, checksum, *, limit=MAX_COMPRESSED):
+def snapshot(path, dest, checksum, *, limit=archive.MAX_COMPRESSED):
     """Keep the bytes we checked. Never reopen a supplied path to inspect them."""
     if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_NONBLOCK"):
         raise ValueError("requires POSIX file flags")
@@ -55,23 +51,9 @@ def same_bytes(first, second):
                 return True
 
 
-def tar_digest(path):
-    """Read through the gzip footer, including padding after the tar end marker."""
-    digest = hashlib.sha256()
-    size = 0
-    with gzip.open(path, "rb") as stream:
-        for data in iter(lambda: stream.read(BLOCK), b""):
-            size += len(data)
-            if size > MAX_EXPANDED:
-                raise ValueError("oversized archive")
-            digest.update(data)
-    return digest.hexdigest()
-
-
 def inspect(path, root, checksum, commit, version):
     root.mkdir()
-    tar_sha = tar_digest(path)
-    kit = archive.unpack(path, root, checksum)
+    kit, tar_sha = archive.unpack_with_tar_digest(path, root, checksum)
     observed = archive.inspect_package(kit, commit)
     if observed["version"] != version:
         raise ValueError("unexpected release version")

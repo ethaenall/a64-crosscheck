@@ -108,7 +108,7 @@ class TwoPackages(PackageFixture):
     def test_limit_uncompressed_bytes_including_trailing_padding(self):
         raw = gzip.decompress(self.path.read_bytes())
         self.second.write_bytes(gzip.compress(raw + bytes(512)))
-        with patch.object(compare, "MAX_EXPANDED", len(raw)):
+        with patch.object(compare.archive, "MAX_EXPANDED", len(raw)):
             self.check_pair(2)
 
     def reports(self, second=None):
