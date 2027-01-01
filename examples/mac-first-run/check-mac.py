@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: Apache-2.0
-"""Run offline with one or both reviewed tarballs. Supply both for all checks."""
+"""Run offline with reviewed tarballs. Supply all three for every check."""
 import hashlib
 import os
 from pathlib import Path
@@ -23,9 +23,10 @@ while len(sys.argv) > 1 and Path(sys.argv[1]).is_file():
     if not pin or pin[0] in ARCHIVES:
         sys.exit("Supply one original tarball per reviewed run.")
     ARCHIVES[pin[0]] = archive
-CURRENT = ARCHIVES.get("51918299342")
+CURRENT = ARCHIVES.get(TOOL["RUN"])
+PREVIOUS = ARCHIVES.get("51918299342")
 EARLIER = ARCHIVES.get("51897720755")
-ARCHIVE = CURRENT or EARLIER
+ARCHIVE = CURRENT or PREVIOUS or EARLIER
 HELLO = "Hello from Rattle on macOS\n"
 
 
@@ -114,17 +115,18 @@ exit 42
         env["PATH"] = str(self.work) + ":" + env["PATH"]
         result = subprocess.run([SCRIPT, "--download"], cwd=self.work, env=env, capture_output=True)
         self.assertEqual(result.returncode, 42, result.stderr)
+        self.assertIn(b"saved archive", result.stderr)
         self.assertEqual(set(self.work.iterdir()), {self.home, gh})
         self.assertEqual(list(self.home.iterdir()), [])
 
-    def download(self, archive, success=True):
+    def download(self, archive, *options, success=True):
         # Never contact GitHub. This stand-in requires the exact upstream run
         # and refuses a second request, including a fallback to another build.
         gh = self.work / "gh"
         gh.write_text("""#!/bin/sh
 set -euC
 test "$#" = 9
-test "$1 $2 $3" = "run download 51918299342"
+test "$1 $2 $3" = "run download 52484412900"
 test "$4 $5" = "--repo github.com/rattle-foundation/rattle"
 test "$6 $7" = "--name rattle-aarch64-macos"
 test "$8" = "--dir"
@@ -134,7 +136,7 @@ test "$PWD" -ef "$TMPDIR"
 /bin/cp "$FIXTURE" "$9/rattle-aarch64-macos.tar.gz"
 """)
         gh.chmod(0o700)
-        result = self.command(SCRIPT, "--download", "--into", self.project.name,
+        result = self.command(SCRIPT, "--download", "--into", self.project.name, *options,
                               extra_env={"PATH": str(self.work), "FIXTURE": str(archive)}, success=success)
         self.assertTrue((self.home / "request").is_file())
         return result
@@ -156,15 +158,206 @@ test "$PWD" -ef "$TMPDIR"
         saved.unlink()
         self.assertEqual(self.command(self.launcher).stdout, HELLO)
 
+    @unittest.skipUnless(CURRENT, "supply the Mac branch archive")
+    def test_prepare_download_retains_offline_copy_without_build(self):
+        result = self.download(CURRENT, "--prepare-only")
+        self.assertEqual(result.stdout, "")
+        self.assertIn("Package verified.", result.stderr)
+        self.assertNotIn("nothing was proved", result.stderr)
+        saved = self.project / TOOL["TARBALL"]
+        self.assertEqual(saved.read_bytes(), CURRENT.read_bytes())
+        self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.command(SCRIPT, saved).stdout, HELLO)
+
+    def test_pair_restores_a_pristine_project_and_can_move_again(self):
+        self.command(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        self.src.write_text("keep my unfinished edit")
+        (self.project / "private.txt").write_text("not a starter file")
+        backup = self.project / TOOL["TARBALL"]
+        shutil.copyfile(ARCHIVE, backup)
+        self.assertIn("--new", self.command(self.launcher, "--help").stdout)
+        name = "L'été Ω"
+        result = self.command(self.launcher, "--new", name)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("Package verified.", result.stderr)
+        self.assertNotIn("nothing was proved", result.stderr)
+        folder = self.work / name
+        self.assertIn(shlex.quote("./" + name + "/run"), result.stderr)
+        self.assertEqual((folder / "src/main.rt").read_bytes(), (self.tools / "hello.rt").read_bytes())
+        self.assertFalse((folder / "private.txt").exists())
+        self.assertEqual(self.src.read_text(), "keep my unfinished edit")
+        self.assertEqual((folder / backup.name).stat().st_mode & 0o777, 0o600)
+        self.assertEqual((folder / backup.name).read_bytes(), backup.read_bytes())
+        self.assertIn("already exists", self.command(self.launcher, "--new", name, success=False).stderr)
+        kit = self.work / "saved pair"
+        kit.mkdir()
+        for f in ("run", backup.name):
+            (folder / f).rename(kit / f)
+        self.command(kit / "run", "--new", "from-pair")
+        self.assertEqual(self.command(self.work / "from-pair/run").stdout, HELLO)
+
+    def test_backup_is_checked_before_a_new_project_is_created(self):
+        self.command(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        backup = self.project / TOOL["TARBALL"]
+
+        def reject(message):
+            failed = self.command(self.launcher, "--new", "next", success=False)
+            self.assertIn(message, failed.stderr)
+            self.assertFalse((self.work / "next").exists())
+
+        reject(backup.name)
+        backup.write_bytes(b"invalid")
+        reject("SHA-256 mismatch")
+        shutil.copyfile(ARCHIVE, backup)
+        self.command("/usr/bin/xattr", "-w", "com.apple.quarantine", "0083;00000000;Tryout;", backup)
+        reject("quarantined")
+        self.assertIn("com.apple.quarantine", self.command("/usr/bin/xattr", backup).stdout)
+        self.assertIn("Package verified.", self.command(self.launcher, "--check-package").stderr)
+
+    @unittest.skipUnless(CURRENT and EARLIER, "supply the latest Mac archive and the #610 archive")
+    def test_new_project_requires_backup_of_the_original_build(self):
+        self.command(SCRIPT, CURRENT, "--prepare-only", "--into", self.project.name)
+        shutil.copyfile(EARLIER, self.project / TOOL["TARBALL"])
+        failed = self.command(self.launcher, "--new", "wrong", success=False)
+        self.assertIn("different build", failed.stderr)
+        self.assertFalse((self.work / "wrong").exists())
+
+    def test_new_project_cannot_modify_an_installed_compiler(self):
+        self.command(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        shutil.copyfile(ARCHIVE, self.project / TOOL["TARBALL"])
+        link = self.work / "link"
+        link.symlink_to(self.tools)
+        for folder in (self.tools, link):
+            target = folder / "another"
+            result = self.command(self.launcher, "--new", target, success=False)
+            self.assertIn("outside the compiler", result.stderr)
+            self.assertFalse(target.exists())
+        self.command(self.launcher, "--check-package")
+
+    def test_warn_if_a_mac_module_could_be_ignored(self):
+        self.command(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        self.src.write_text('mod pick;\n#[unconfined]\nfn main() { println!("{}", pick::value()); }\n')
+        self.src.with_name("pick.rt").write_text("pub fn value() -> u32 { 17 }\n")
+        plain = self.command(self.launcher)
+        self.assertEqual(plain.stdout, "17\n")
+        self.assertNotIn("may ignore", plain.stderr)
+        self.src.with_name("pick.arm64-macos.rt").write_text("pub fn value() -> u32 { 53 }\n")
+        paired = self.command(self.launcher)
+        self.assertIn("may ignore", paired.stderr)
+        self.assertIn(".arm64-macos.rt", paired.stderr)
+        self.src.with_name("pick.arm64-macos.rt").unlink()
+        self.src.write_text('mod platform;\n#[unconfined]\nfn main() { println!("{}", platform::choice()); }\n')
+        self.src.with_name("platform.rs").write_text(
+            '#[cfg(target_os = "macos")]\npub fn choice() -> u32 { 71 }\n'
+            '#[cfg(target_os = "linux")]\npub fn choice() -> u32 { 19 }\n')
+        platform = self.command(self.launcher)
+        self.assertIn("Linux code", platform.stderr)
+        # Older saved compilers can pick the plain file or Linux branch.
+        if CURRENT:
+            self.assertEqual(paired.stdout, "53\n")
+            self.assertEqual(platform.stdout, "71\n")
+
+    def test_missing_parent_before_download(self):
+        result = self.command(SCRIPT, "--download", "--into", "missing/child", success=False)
+        self.assertIn("parent folder", result.stderr)
+        self.assertIn("missing", result.stderr)
+        self.assertNotIn("Downloading", result.stderr)
+        self.assertFalse((self.work / "missing").exists())
+
+    def test_prepare_and_recheck_without_running_package_code(self):
+        # Run each audit in its own interpreter. Reject a build even if its
+        # output is suppressed, and require the installed file checks to run.
+        guard = """
+import runpy, sys
+def audit(event, args):
+    if event == "subprocess.Popen":
+        tool = str(args[0])
+        if tool not in ("/usr/bin/xattr", "/usr/bin/tar", "/usr/bin/shasum"):
+            raise RuntimeError("unexpected executable " + tool)
+        if tool == "/usr/bin/shasum":
+            print("checked package files", file=sys.stderr)
+sys.addaudithook(audit)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        def verify(*args):
+            result = self.command("/usr/bin/python3", "-IB", "-c", guard, *args)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("checked package files", result.stderr)
+            self.assertIn("Package verified.", result.stderr)
+
+        verify(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        self.src.write_text("fn main() { let x: u32 = true; }\n")
+        verify(self.launcher, "--check-package")
+        shutil.copyfile(ARCHIVE, self.project / TOOL["TARBALL"])
+        verify(self.launcher, "--new", "from-backup")
+        self.assertIn("expected `u32`", self.command(self.launcher, success=False).stderr)
+        self.src.write_text('fn main() { println!("edited"); }\n')
+        self.assertEqual(self.command(self.launcher).stdout, "edited\n")
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_check_package_rejects_extra_arguments_and_corruption(self):
+        self.start()
+        for args in (("--check-package", "extra"), ("--prepare-only",)):
+            result = self.command(self.launcher, *args, success=False)
+            self.assertIn("Usage:", result.stderr)
+            self.assertEqual(result.stdout, "")
+        (self.tools / "build.sh").write_text("corrupt\n")
+        failed = self.command(self.launcher, "--check-package", success=False)
+        self.assertIn("build.sh: FAILED", failed.stdout + failed.stderr)
+        self.assertNotIn("Package verified.", failed.stderr)
+
+    def test_file_list_links_and_executable_permissions(self):
+        self.start()
+
+        def rejected(message):
+            for args in ((), ("--check-package",)):
+                result = self.command(self.launcher, *args, success=False)
+                self.assertIn(message, result.stderr)
+                self.assertNotIn("Package verified.", result.stderr)
+                self.assertNotIn("nothing was proved", result.stderr)
+
+        extra = self.tools / "examples/unlisted.rt"
+        extra.write_text("fn main() {}\n")
+        rejected("Unexpected entry")
+        extra.unlink()
+        listed = self.tools / "hello.rt"
+        listed.unlink()
+        listed.symlink_to("examples/hello.rt")
+        self.assertEqual(listed.read_bytes(), self.src.read_bytes())
+        rejected("Unexpected entry")
+        listed.unlink()
+        shutil.copyfile(self.src, listed)
+        builder = self.tools / "build.sh"
+        mode = builder.stat().st_mode
+        builder.chmod(mode & ~0o111)
+        rejected("build.sh is not executable")
+        builder.chmod(mode)
+        (self.tools / "examples/.DS_Store").write_bytes(b"Finder")
+        self.assertIn("Package verified.", self.command(self.launcher, "--check-package").stderr)
+        self.assertEqual(self.command(self.launcher).stdout, HELLO)
+
+    @unittest.skipUnless(PREVIOUS, "supply the previous Mac branch archive")
+    def test_previous_mac_download_still_restores_offline(self):
+        failed = self.download(PREVIOUS, success=False)
+        self.assertIn(f"Expected Foundation run {TOOL['RUN']}", failed.stderr)
+        self.assertFalse(self.project.exists())
+        prepared = self.command(SCRIPT, PREVIOUS, "--prepare-only", "--into", self.project.name)
+        self.assertIn("Verified Foundation run 51918299342", prepared.stderr)
+        shutil.copyfile(PREVIOUS, self.project / TOOL["TARBALL"])
+        restored = self.command(self.launcher, "--new", "offline")
+        self.assertIn("Verified Foundation run 51918299342", restored.stderr)
+        self.assertEqual(self.command(self.work / "offline/run").stdout, HELLO)
+
     @unittest.skipUnless(EARLIER, "supply the earlier #610 archive")
     def test_download_rejects_even_the_trusted_previous_archive(self):
         result = self.download(EARLIER, success=False)
-        self.assertIn("Expected Foundation run 51918299342", result.stderr)
+        self.assertIn(f"Expected Foundation run {TOOL['RUN']}", result.stderr)
         self.assertEqual(set(self.work.iterdir()), {self.home, self.work / "gh"})
 
-    @unittest.skipUnless(CURRENT and EARLIER, "supply both archives")
+    @unittest.skipUnless(CURRENT and EARLIER, "supply the latest Mac archive and the #610 archive")
     def test_both_offline_installs_reject_package_swaps(self):
-        self.assertIn("Verified Foundation run 51918299342", self.start(CURRENT).stderr)
+        self.assertIn(f"Verified Foundation run {TOOL['RUN']}", self.start(CURRENT).stderr)
         other = self.work / "earlier"
         result = self.command(SCRIPT, EARLIER, "--into", other)
         self.assertEqual(result.stdout, HELLO)
@@ -172,7 +365,8 @@ test "$PWD" -ef "$TMPDIR"
         old_tools = other / self.tools.name
         original = self.work / "original"
         (self.tools / "rattle").rename(original)
-        shutil.copyfile(old_tools / "rattle", self.tools / "rattle")
+        # Keep the executable bit so only the compiler contents differ.
+        shutil.copy(old_tools / "rattle", self.tools / "rattle")
         failed = self.command(self.launcher, success=False)
         self.assertIn("rattle: FAILED", failed.stdout + failed.stderr)
         original.replace(self.tools / "rattle")
@@ -183,6 +377,9 @@ test "$PWD" -ef "$TMPDIR"
             failed = self.command(run, success=False)
             self.assertIn("checksum list changed", failed.stderr)
             self.assertNotIn("nothing was proved", failed.stderr)
+            failed = self.command(run, "--check-package", success=False)
+            self.assertIn("checksum list changed", failed.stderr)
+            self.assertNotIn("Package verified.", failed.stderr)
 
     def test_refuse_existing_directory_and_dangling_symlink(self):
         self.project.mkdir()
@@ -229,6 +426,14 @@ test "$PWD" -ef "$TMPDIR"
         self.assertIn("quarantined", self.start(copy, success=False).stderr)
         self.assertIn("com.apple.quarantine", self.command("/usr/bin/xattr", copy).stdout)
         self.assertFalse(self.project.exists())
+
+    def test_recheck_preserves_quarantine_on_the_package_manager(self):
+        self.command(SCRIPT, ARCHIVE, "--prepare-only", "--into", self.project.name)
+        tool = self.tools / "cargo-rattle"
+        self.command("/usr/bin/xattr", "-w", "com.apple.quarantine", "0083;00000000;Tryout;", tool)
+        result = self.command(self.launcher, "--check-package", success=False)
+        self.assertIn("quarantined", result.stderr)
+        self.assertIn("com.apple.quarantine", self.command("/usr/bin/xattr", tool).stdout)
 
     def test_package_files_and_manifest_are_pinned(self):
         self.start()

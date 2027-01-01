@@ -46,7 +46,7 @@ using a public model and the recorded words. Both checks work without a compiler
 
 ## About the Mac example
 
-[Edit and run a native program](examples/mac-first-run/) with Apple’s Command Line Tools on macOS 15 or later. The [launcher](https://github.com/ethaenall/a64-crosscheck/blob/5175ccc371f1ea1093ed6100144c9a103ce6ab19/examples/mac-first-run/try-mac.py) checks a specific experimental Foundation package before use. GitHub lists the download for expiry on January 2, 2027. The launcher saves the verified archive so you can make new projects offline. The example skips proofs and ships separately from 0.1.1.
+[Edit and run a native program](examples/mac-first-run/) with Apple’s Command Line Tools on macOS 15 or later. The [launcher](https://github.com/ethaenall/a64-crosscheck/blob/ab7f038fcf34ce10f3d059f6d9426a430b4f1ca5/examples/mac-first-run/try-mac.py) checks a specific experimental Foundation package before use. GitHub lists the new download for expiry on January 5, 2027. Saved archives from all three reviewed builds work offline. After `--download`, keep the generated `run` and its archive together. With this launcher, [create another project offline](examples/mac-first-run/#make-another-project-offline) with `./rattle-demo/run --new second-demo`. Keep the example in plain `.rt` files. Earlier builds sometimes picked the wrong platform module. To check the package before running the compiler, use [`--prepare-only`](examples/mac-first-run/#check-the-package-before-running-the-compiler). The example skips proofs and ships separately from 0.1.1.
 
 ## Try the recording
 
