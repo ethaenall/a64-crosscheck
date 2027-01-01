@@ -2,6 +2,7 @@
 from copy import deepcopy
 import json
 from hashlib import sha256
+import math
 from pathlib import Path
 import tempfile
 import unittest
@@ -187,6 +188,9 @@ class Trend(unittest.TestCase):
         for bad in (False, 0, -1, None, float("inf"), float("nan")):
             self.second["timings"]["startup"]["samples_ms"][0] = bad
             with self.assertRaisesRegex(ValueError, "invalid samples"):
+                archive.check_timings(self.second)
+            message = "invalid JSON number" if isinstance(bad, float) and not math.isfinite(bad) else "invalid samples"
+            with self.assertRaisesRegex(ValueError, message):
                 self.compare()
 
     def test_reject_stale_summary_in_trend_and_baseline(self):
@@ -208,9 +212,13 @@ class Trend(unittest.TestCase):
                 self.compare()
         for change in (dict(exit=1), dict(exit=False), dict(expected="error"), dict(ms=True),
                        dict(ms=0), dict(ms=float("nan")), dict(name="startup-01")):
-            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "commands"):
+            with self.subTest(change=change):
                 self.second["commands"] = [rows[0], dict(rows[1], **change), *rows[2:]]
-                self.compare()
+                with self.assertRaisesRegex(ValueError, "commands"):
+                    archive.check_timings(self.second)
+                message = "invalid JSON number" if not math.isfinite(change.get("ms", 0)) else "commands"
+                with self.assertRaisesRegex(ValueError, message):
+                    self.compare()
 
     def test_warmup_and_unrelated_commands_are_not_samples(self):
         self.second["commands"][0]["ms"] = 1
@@ -218,6 +226,29 @@ class Trend(unittest.TestCase):
         self.assertFalse(self.compare()["regression"])
         archive.compare(self.second, self.first)
         self.assertEqual(self.second["timings"]["compile"]["baseline_ms"], 1000)
+
+    def test_helper_records_must_be_valid_even_when_untimed(self):
+        rows = self.first["commands"]
+        for change in (dict(ms=float("nan")), dict(ms=float("inf")), dict(ms=True),
+                       dict(ms=-3), dict(exit=3), dict(exit=False),
+                       dict(expected="error"), dict(expected="error", exit=-9)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.second["commands"] = deepcopy(rows)
+                helper = next(c for c in self.second["commands"] if c["name"] == "compile-1-run")
+                helper.update(change)
+                self.compare()
+
+    def test_malformed_helper_does_not_echo_private_fields(self):
+        helper = next(c for c in self.second["commands"] if c["name"] == "compile-1-run")
+        helper.update(name="/private/example", exit=3)
+        with self.assertRaisesRegex(ValueError, "commands") as caught:
+            self.compare()
+        self.assertNotIn(helper["name"], str(caught.exception))
+
+    def test_reader_rejects_non_json_numbers(self):
+        for value in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                archive.parse_report('{"ms": ' + value + '}')
 
     def test_reject_duplicate_json_fields(self):
         text = json.dumps(self.second).replace('"ms": 9,', '"ms": 90, "ms": 9,', 1)

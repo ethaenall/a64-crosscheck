@@ -181,7 +181,10 @@ def parse_report(raw):
             result[key] = value
         return result
 
-    report = json.loads(raw, object_pairs_hook=unique)
+    def invalid_number(token):
+        raise ValueError("invalid JSON number: " + token)
+
+    report = json.loads(raw, object_pairs_hook=unique, parse_constant=invalid_number)
     if not isinstance(report, dict):
         raise ValueError("expected a report object")
     return report
@@ -212,12 +215,15 @@ def check_timings(report):
         if not isinstance(command, dict) or not isinstance(command.get("name"), str):
             raise ValueError("invalid commands in timing report")
         label = command["name"]
-        # Ignore helper commands such as compile-1-signature and compile-1-run.
+        code, ms = command.get("exit"), command.get("ms")
+        if (not label or type(code) is not int or not 0 <= code <= 255
+                or command.get("expected") != ("error" if code else "success")
+                or type(ms) not in (int, float) or not 0 <= ms < float("inf")):
+            raise ValueError("invalid commands in timing report")
+        # Helpers must have valid outcomes, but are not timing samples.
         if not re.fullmatch(r"(startup|compile)-(warmup|[0-9]+)", label):
             continue
-        ms = command.get("ms")
-        if (command.get("expected") != "success" or type(command.get("exit")) is not int or command["exit"] != 0
-                or type(ms) not in (int, float) or not 0 < ms <= 120000):
+        if code or not 0 < ms <= 120000:
             raise ValueError("invalid timing commands at " + label)
         observed.append((label, None if label.endswith("-warmup") else ms))
     if observed != expected:
